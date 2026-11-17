@@ -6,7 +6,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import StoreProfile
+from accounts.selectors import resolve_store_profile
 from catalog.models import Product, ProductVariant
 
 from .lider_sync import (
@@ -16,21 +16,13 @@ from .lider_sync import (
 )
 
 
-def _get_or_create_store_profile(user) -> StoreProfile:
-    profile, _ = StoreProfile.objects.get_or_create(
-        user=user,
-        defaults={"store_name": f"{user.username} Store"},
-    )
-    return profile
-
-
 class LiderSyncStatusView(APIView):
     """Report Lider_crm integration configuration readiness and sync statistics."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        profile = _get_or_create_store_profile(request.user)
+        profile = resolve_store_profile(request, create_for_authenticated=True)
         products = Product.objects.filter(seller=profile)
         last_synced = products.aggregate(last=Max("last_synced_at"))["last"]
 
@@ -55,7 +47,7 @@ class PullLiderProductsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        profile = _get_or_create_store_profile(request.user)
+        profile = resolve_store_profile(request, create_for_authenticated=True)
         client = LiderCRMClient()
         try:
             summary = client.pull_and_sync_products(profile)
@@ -81,15 +73,16 @@ class PushLiderProductView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, product_id: int):
+        profile = resolve_store_profile(request, create_for_authenticated=True)
         try:
             product = (
-                Product.objects.filter(seller__user=request.user)
+                Product.objects.filter(seller=profile)
                 .prefetch_related("variants")
                 .select_related("seller")
                 .get(pk=product_id)
             )
         except Product.DoesNotExist:
-            return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "Mahsulot topilmadi."}, status=status.HTTP_404_NOT_FOUND)
 
         client = LiderCRMClient()
         try:
@@ -108,7 +101,7 @@ class PushLiderStockView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        profile = _get_or_create_store_profile(request.user)
+        profile = resolve_store_profile(request, create_for_authenticated=True)
         variants = ProductVariant.objects.filter(product__seller=profile).select_related("product")
         client = LiderCRMClient()
         try:

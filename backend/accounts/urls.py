@@ -1,12 +1,21 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .views import CurrentSellerView, SellerRegisterView, StoreProfileDetailView
+from .views import (
+    CookieTokenRefreshView,
+    CurrentSellerView,
+    SellerLoginView,
+    SellerLogoutView,
+    SellerRegisterView,
+    StoreProfileDetailView,
+)
 
 urlpatterns = [
+    path("login/", SellerLoginView.as_view(), name="seller-login"),
     path("register/", SellerRegisterView.as_view(), name="seller-register"),
-    path("token/", TokenObtainPairView.as_view(), name="token-obtain-pair"),
-    path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path("logout/", SellerLogoutView.as_view(), name="seller-logout"),
     path("me/", CurrentSellerView.as_view(), name="current-seller"),
     path("store/", StoreProfileDetailView.as_view(), name="store-profile"),
+    # Standard JWT aliases
+    path("token/", SellerLoginView.as_view(), name="token-obtain-pair"),
+    path("token/refresh/", CookieTokenRefreshView.as_view(), name="token-refresh"),
 ]

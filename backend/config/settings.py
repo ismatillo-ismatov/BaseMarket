@@ -33,6 +33,10 @@ if not SECRET_KEY:
 DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = _get_env_list("ALLOWED_HOSTS")
+if DEBUG:
+    for _host in ("localhost", "127.0.0.1", "0.0.0.0", "base_market", "backend"):
+        if _host not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_host)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -86,13 +90,17 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 # Database strictly configured via environment variables
+_POSTGRES_HOST = os.environ.get("POSTGRES_HOST")
+if not Path("/.dockerenv").exists() and _POSTGRES_HOST == "db":
+    _POSTGRES_HOST = "127.0.0.1"
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB"),
         "USER": os.environ.get("POSTGRES_USER"),
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD"),
-        "HOST": os.environ.get("POSTGRES_HOST"),
+        "HOST": _POSTGRES_HOST,
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
     }
 }
@@ -150,14 +158,23 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# CORS
+# CORS & CSRF
 CORS_ALLOWED_ORIGINS = _get_env_list("CORS_ALLOWED_ORIGINS")
+for _origin in (
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+):
+    if _origin not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append(_origin)
 CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 
-# Django REST Framework & SimpleJWT
+# Django REST Framework & SimpleJWT (HttpOnly Cookie + Bearer Header)
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.CookieOrHeaderJWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",

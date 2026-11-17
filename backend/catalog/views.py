@@ -3,7 +3,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import StoreProfile
+from accounts.selectors import resolve_store_profile
 
 from .models import Category, Product, ProductVariant
 from .pricing import calculate_product_pricing
@@ -14,14 +14,6 @@ from .serializers import (
     ProductSerializer,
     ProductVariantSerializer,
 )
-
-
-def _get_or_create_store_profile(user) -> StoreProfile:
-    profile, _ = StoreProfile.objects.get_or_create(
-        user=user,
-        defaults={"store_name": f"{user.username} Store"},
-    )
-    return profile
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -35,14 +27,19 @@ class ProductViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        profile = resolve_store_profile(self.request)
+        if profile is None:
+            return Product.objects.none()
         return (
-            Product.objects.filter(seller__user=self.request.user)
+            Product.objects.filter(seller=profile)
             .select_related("category", "seller")
             .prefetch_related("variants")
         )
 
     def perform_create(self, serializer):
-        store_profile = _get_or_create_store_profile(self.request.user)
+        store_profile = resolve_store_profile(
+            self.request, create_for_authenticated=True
+        )
         serializer.save(seller=store_profile)
 
 
@@ -51,15 +48,18 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        profile = resolve_store_profile(self.request)
+        if profile is None:
+            return ProductVariant.objects.none()
         return ProductVariant.objects.filter(
-            product__seller__user=self.request.user
+            product__seller=profile
         ).select_related("product")
 
 
 class PricingCalculatorView(APIView):
     """Stateless endpoint to preview BaseMarket commission, payout, and CPA offer price."""
 
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     @extend_schema(
         request=PriceCalculationRequestSerializer,

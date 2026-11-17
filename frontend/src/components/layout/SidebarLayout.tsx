@@ -2,15 +2,18 @@ import React from "react";
 import {
   BarChart3,
   Boxes,
+  LogOut,
   Package,
   RefreshCw,
   Store,
+  User as UserIcon,
   Wallet,
   Warehouse,
 } from "lucide-react";
-import { APP_NAME } from "@/lib/api";
+import { APP_NAME, type UserProfileDTO } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export type DashboardSectionKey =
   | "overview"
@@ -22,8 +25,9 @@ export type DashboardSectionKey =
 interface SidebarLayoutProps {
   activeSection: DashboardSectionKey;
   onSelectSection: (section: DashboardSectionKey) => void;
-  storeName: string;
+  user: UserProfileDTO;
   liderConnected: boolean;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
@@ -68,11 +72,19 @@ const NAV_ITEMS: {
 export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
   activeSection,
   onSelectSection,
-  storeName,
+  user,
   liderConnected,
+  onLogout,
   children,
 }) => {
   const activeMeta = NAV_ITEMS.find((item) => item.key === activeSection);
+  const shopName =
+    user.seller_profile?.shop_name ||
+    user.store_profile?.store_name ||
+    "Ma'lumot topilmadi";
+  const fullName =
+    [user.first_name, user.last_name].filter(Boolean).join(" ").trim() ||
+    user.username;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -90,7 +102,7 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
           </div>
         </div>
 
-        {/* Store Switcher Card */}
+        {/* Seller Shop Card */}
         <div className="mx-4 mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
@@ -98,9 +110,11 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900">
-                {storeName}
+                {shopName}
               </p>
-              <p className="text-xs text-slate-500">Fulfillment Hub: Tashkent</p>
+              <p className="truncate text-xs text-slate-500">
+                Sotuvchi: {fullName}
+              </p>
             </div>
           </div>
         </div>
@@ -138,12 +152,39 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4">
+        <div className="space-y-3 border-t border-slate-200 p-4">
           <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
             <span className="text-xs font-medium text-slate-600">Lider CRM</span>
             <Badge variant={liderConnected ? "success" : "warning"}>
               {liderConnected ? "Env Ready" : "Check Env"}
             </Badge>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                <UserIcon className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-slate-900">
+                  {fullName}
+                </p>
+                <p className="truncate text-[11px] text-slate-500">
+                  @{user.username}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onLogout}
+              title="Chiqish (Logout)"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Chiqish
+            </Button>
           </div>
         </div>
       </aside>
@@ -159,7 +200,7 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
           </div>
 
           {/* Mobile quick tabs */}
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-1.5 lg:hidden">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
@@ -179,11 +220,19 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Chiqish"
+              className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="hidden items-center gap-3 lg:flex">
             <Badge variant="outline" className="text-slate-600">
-              Phase 1 Workspace
+              {shopName}
             </Badge>
           </div>
         </header>

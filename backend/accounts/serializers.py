@@ -1,4 +1,4 @@
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.db import transaction
 from rest_framework import serializers
 
@@ -8,11 +8,14 @@ User = get_user_model()
 
 
 class StoreProfileSerializer(serializers.ModelSerializer):
+    shop_name = serializers.CharField(source="store_name", read_only=True)
+
     class Meta:
         model = StoreProfile
         fields = [
             "id",
             "store_name",
+            "shop_name",
             "slug",
             "legal_company_name",
             "inn_pinfl",
@@ -22,11 +25,12 @@ class StoreProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "slug", "rating", "created_at", "updated_at"]
+        read_only_fields = ["id", "shop_name", "slug", "rating", "created_at", "updated_at"]
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
     store_profile = StoreProfileSerializer(read_only=True)
+    seller_profile = StoreProfileSerializer(source="store_profile", read_only=True)
 
     class Meta:
         model = User
@@ -40,13 +44,46 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "role",
             "is_verified_seller",
             "store_profile",
+            "seller_profile",
         ]
         read_only_fields = ["id", "role", "is_verified_seller"]
 
 
+class SellerLoginSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        identifier = attrs.get("username", "").strip()
+        password = attrs.get("password", "")
+
+        username = identifier
+        if "@" in identifier:
+            matched_user = User.objects.filter(email__iexact=identifier).first()
+            if matched_user:
+                username = matched_user.username
+
+        user = authenticate(
+            request=self.context.get("request"),
+            username=username,
+            password=password,
+        )
+        if not user:
+            raise serializers.ValidationError(
+                {"detail": "Login yoki parol noto'g'ri."}
+            )
+        if not user.is_active:
+            raise serializers.ValidationError(
+                {"detail": "Foydalanuvchi hisobi faol emas."}
+            )
+        attrs["user"] = user
+        return attrs
+
+
 class SellerRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
-    store_name = serializers.CharField(write_only=True, max_length=150)
+    store_name = serializers.CharField(write_only=True, max_length=150, required=False)
+    shop_name = serializers.CharField(write_only=True, max_length=150, required=False)
     legal_company_name = serializers.CharField(
         write_only=True, max_length=255, required=False, allow_blank=True
     )
@@ -65,16 +102,30 @@ class SellerRegistrationSerializer(serializers.ModelSerializer):
             "last_name",
             "phone_number",
             "store_name",
+            "shop_name",
             "legal_company_name",
             "inn_pinfl",
         ]
         read_only_fields = ["id"]
 
+    def validate(self, attrs):
+        resolved_store_name = (
+            attrs.get("store_name") or attrs.get("shop_name") or ""
+        ).strip()
+        if not resolved_store_name:
+            raise serializers.ValidationError(
+                {"store_name": "Do'kon nomini kiritish majburiy."}
+            )
+        attrs["resolved_store_name"] = resolved_store_name
+        return attrs
+
     @transaction.atomic
     def create(self, validated_data):
         from finance.models import SellerBalance
 
-        store_name = validated_data.pop("store_name")
+        validated_data.pop("store_name", None)
+        validated_data.pop("shop_name", None)
+        store_name = validated_data.pop("resolved_store_name")
         legal_company_name = validated_data.pop("legal_company_name", "")
         inn_pinfl = validated_data.pop("inn_pinfl", "")
         password = validated_data.pop("password")

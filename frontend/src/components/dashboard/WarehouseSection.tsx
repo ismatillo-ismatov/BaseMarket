@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertCircle, ClipboardList, Truck } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, ClipboardList, Truck } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
   TableBody,
@@ -16,149 +17,164 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { DeficitForecastDTO, StockInInvoiceDTO } from "@/lib/api";
+import type {
+  DeficitForecastDTO,
+  StockInInvoiceDTO,
+  StockMovementDTO,
+} from "@/lib/api";
 
 interface WarehouseSectionProps {
   invoices: StockInInvoiceDTO[];
+  movements: StockMovementDTO[];
   deficits: DeficitForecastDTO[];
+  isLoading?: boolean;
 }
-
-const SAMPLE_INVOICES: StockInInvoiceDTO[] = [
-  {
-    id: 1,
-    invoice_number: "KN-20261116-8A1F",
-    status: "ACCEPTED",
-    warehouse_location: "Tashkent Main Fulfillment Hub",
-    expected_delivery_date: "2026-11-16",
-    created_at: "2026-11-15T10:20:00Z",
-    items: [
-      {
-        id: 1,
-        sku_code: "BM-P1-MATB-1L-A9F21C",
-        product_title: "Thermal Insulated Flask 1L",
-        declared_quantity: 150,
-        accepted_quantity: 150,
-      },
-    ],
-  },
-  {
-    id: 2,
-    invoice_number: "KN-20261116-3D9C",
-    status: "SUBMITTED",
-    warehouse_location: "Tashkent Main Fulfillment Hub",
-    expected_delivery_date: "2026-11-18",
-    created_at: "2026-11-16T08:45:00Z",
-    items: [
-      {
-        id: 2,
-        sku_code: "BM-P2-DARK-PRO-C31E02",
-        product_title: "Wireless Barcode Scanner 2D",
-        declared_quantity: 50,
-        accepted_quantity: 0,
-      },
-    ],
-  },
-];
-
-const SAMPLE_DEFICITS: DeficitForecastDTO[] = [
-  {
-    id: 1,
-    sku_code: "BM-P2-DARK-PRO-C31E02",
-    product_title: "Wireless Barcode Scanner 2D",
-    in_stock: 32,
-    in_transit: 7,
-    reserved: 4,
-    sellable_stock: 28,
-    average_daily_sales: "5.20",
-    days_until_stockout: 5,
-    recommended_restock_quantity: 82,
-    risk_level: "CRITICAL",
-  },
-  {
-    id: 2,
-    sku_code: "BM-P1-MATB-1L-A9F21C",
-    product_title: "Thermal Insulated Flask 1L",
-    in_stock: 140,
-    in_transit: 18,
-    reserved: 12,
-    sellable_stock: 128,
-    average_daily_sales: "4.00",
-    days_until_stockout: 32,
-    recommended_restock_quantity: 0,
-    risk_level: "HEALTHY",
-  },
-];
 
 export const WarehouseSection: React.FC<WarehouseSectionProps> = ({
   invoices,
+  movements,
   deficits,
+  isLoading = false,
 }) => {
-  const displayInvoices = invoices.length > 0 ? invoices : SAMPLE_INVOICES;
-  const displayDeficits = deficits.length > 0 ? deficits : SAMPLE_DEFICITS;
-
   return (
     <div className="space-y-6">
       {/* Kirim Nakladnoy Table */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardList className="h-5 w-5 text-blue-600" />
-              Kirim Nakladnoy (Stock-In Invoices)
-            </CardTitle>
-            <CardDescription>
-              Inbound fulfillment shipments received into BaseMarket warehouses
-            </CardDescription>
-          </div>
-          {invoices.length === 0 && (
-            <Badge variant="outline">Preview Data</Badge>
-          )}
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ClipboardList className="h-5 w-5 text-blue-600" />
+            Kirim Nakladnoy (Stock-In Invoices)
+          </CardTitle>
+          <CardDescription>
+            BaseMarket omborlariga yuborilgan kirim yuk xatlari
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Invoice #</TableHead>
-                <TableHead>Warehouse Hub</TableHead>
-                <TableHead>Items / Declared Qty</TableHead>
-                <TableHead>Expected Date</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {displayInvoices.map((inv) => {
-                const totalDeclared = inv.items.reduce(
-                  (sum, item) => sum + item.declared_quantity,
-                  0
-                );
-                return (
-                  <TableRow key={inv.id}>
-                    <TableCell className="font-mono text-xs font-semibold">
-                      {inv.invoice_number}
-                    </TableCell>
-                    <TableCell>{inv.warehouse_location}</TableCell>
+          {isLoading ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              Yuklanmoqda...
+            </p>
+          ) : invoices.length === 0 ? (
+            <EmptyState
+              title="Ma'lumot topilmadi"
+              description="Hozircha kirim nakladnoylar mavjud emas."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Invoice #</TableHead>
+                  <TableHead>Warehouse Hub</TableHead>
+                  <TableHead>Items / Declared Qty</TableHead>
+                  <TableHead>Expected Date</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.map((inv) => {
+                  const totalDeclared = inv.items.reduce(
+                    (sum, item) => sum + item.declared_quantity,
+                    0
+                  );
+                  return (
+                    <TableRow key={inv.id}>
+                      <TableCell className="font-mono text-xs font-semibold">
+                        {inv.invoice_number}
+                      </TableCell>
+                      <TableCell>{inv.warehouse_location}</TableCell>
+                      <TableCell>
+                        {inv.items.length} SKU · {totalDeclared} dona
+                      </TableCell>
+                      <TableCell>{inv.expected_delivery_date || "-"}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            inv.status === "ACCEPTED"
+                              ? "success"
+                              : inv.status === "CANCELLED"
+                              ? "danger"
+                              : "warning"
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Stock Movement History Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ArrowLeftRight className="h-5 w-5 text-slate-600" />
+            Ombor harakatlari tarixi (Stock Movements)
+          </CardTitle>
+          <CardDescription>
+            SKU qoldiqlaridagi barcha kirim va chiqim o'zgarishlari
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              Yuklanmoqda...
+            </p>
+          ) : movements.length === 0 ? (
+            <EmptyState
+              title="Ma'lumot topilmadi"
+              description="Ombor harakatlari tarixi bo'sh."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>SKU / Mahsulot</TableHead>
+                  <TableHead>Harakat turi</TableHead>
+                  <TableHead>O'zgarish</TableHead>
+                  <TableHead>Oldin / Keyin</TableHead>
+                  <TableHead>Hujjat / Izoh</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {movements.map((mov) => (
+                  <TableRow key={mov.id}>
                     <TableCell>
-                      {inv.items.length} SKU(s) · {totalDeclared} units
+                      <div className="font-medium text-slate-900">
+                        {mov.product_title}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500">
+                        {mov.sku_code}
+                      </div>
                     </TableCell>
-                    <TableCell>{inv.expected_delivery_date || "-"}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          inv.status === "ACCEPTED"
-                            ? "success"
-                            : inv.status === "CANCELLED"
-                            ? "danger"
-                            : "warning"
-                        }
-                      >
-                        {inv.status}
-                      </Badge>
+                    <TableCell className="font-mono text-xs">
+                      {mov.movement_type}
+                    </TableCell>
+                    <TableCell
+                      className={`font-semibold ${
+                        mov.quantity_change >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700"
+                      }`}
+                    >
+                      {mov.quantity_change >= 0 ? "+" : ""}
+                      {mov.quantity_change}
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-600">
+                      {mov.stock_before} → {mov.stock_after}
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-500">
+                      {mov.reference_id || mov.notes || "-"}
                     </TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
@@ -171,7 +187,7 @@ export const WarehouseSection: React.FC<WarehouseSectionProps> = ({
               Deficit (Out-of-Stock) Forecast
             </CardTitle>
             <CardDescription>
-              21-day target inventory coverage based on average daily sales
+              Kunlik sotuv tezligiga ko'ra 21 kunlik zaxira prognozi
             </CardDescription>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -180,55 +196,66 @@ export const WarehouseSection: React.FC<WarehouseSectionProps> = ({
           </div>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>SKU / Product</TableHead>
-                <TableHead>Sellable Stock</TableHead>
-                <TableHead>Avg Daily Sales</TableHead>
-                <TableHead>Days Until Stockout</TableHead>
-                <TableHead>Recommended Restock</TableHead>
-                <TableHead>Risk Level</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {displayDeficits.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <div className="font-medium text-slate-900">
-                      {row.product_title}
-                    </div>
-                    <div className="font-mono text-xs text-slate-500">
-                      {row.sku_code}
-                    </div>
-                  </TableCell>
-                  <TableCell className="font-semibold">
-                    {row.sellable_stock} units
-                  </TableCell>
-                  <TableCell>{row.average_daily_sales} / day</TableCell>
-                  <TableCell>{row.days_until_stockout} days</TableCell>
-                  <TableCell className="font-medium text-blue-700">
-                    {row.recommended_restock_quantity > 0
-                      ? `+${row.recommended_restock_quantity} units`
-                      : "Sufficient"}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        row.risk_level === "HEALTHY"
-                          ? "success"
-                          : row.risk_level === "WARNING"
-                          ? "warning"
-                          : "danger"
-                      }
-                    >
-                      {row.risk_level}
-                    </Badge>
-                  </TableCell>
+          {isLoading ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              Yuklanmoqda...
+            </p>
+          ) : deficits.length === 0 ? (
+            <EmptyState
+              title="Ma'lumot topilmadi"
+              description="Defitsit prognozi bo'yicha yozuvlar mavjud emas."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>SKU / Product</TableHead>
+                  <TableHead>Sellable Stock</TableHead>
+                  <TableHead>Avg Daily Sales</TableHead>
+                  <TableHead>Days Until Stockout</TableHead>
+                  <TableHead>Recommended Restock</TableHead>
+                  <TableHead>Risk Level</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {deficits.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>
+                      <div className="font-medium text-slate-900">
+                        {row.product_title}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500">
+                        {row.sku_code}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-semibold">
+                      {row.sellable_stock} dona
+                    </TableCell>
+                    <TableCell>{row.average_daily_sales} / kun</TableCell>
+                    <TableCell>{row.days_until_stockout} kun</TableCell>
+                    <TableCell className="font-medium text-blue-700">
+                      {row.recommended_restock_quantity > 0
+                        ? `+${row.recommended_restock_quantity} dona`
+                        : "Yetarli"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          row.risk_level === "HEALTHY"
+                            ? "success"
+                            : row.risk_level === "WARNING"
+                            ? "warning"
+                            : "danger"
+                        }
+                      >
+                        {row.risk_level}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -2,7 +2,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from accounts.models import StoreProfile
+from accounts.selectors import resolve_store_profile
 
 from .models import DeficitForecast, StockInInvoice, StockMovement
 from .serializers import (
@@ -12,14 +12,6 @@ from .serializers import (
 )
 
 
-def _get_or_create_store_profile(user) -> StoreProfile:
-    profile, _ = StoreProfile.objects.get_or_create(
-        user=user,
-        defaults={"store_name": f"{user.username} Store"},
-    )
-    return profile
-
-
 class StockInInvoiceViewSet(viewsets.ModelViewSet):
     """Manage Kirim nakladnoy (stock-in invoices) and accept deliveries into stock."""
 
@@ -27,14 +19,19 @@ class StockInInvoiceViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        profile = resolve_store_profile(self.request)
+        if profile is None:
+            return StockInInvoice.objects.none()
         return (
-            StockInInvoice.objects.filter(seller__user=self.request.user)
+            StockInInvoice.objects.filter(seller=profile)
             .prefetch_related("items__variant__product")
             .select_related("seller")
         )
 
     def perform_create(self, serializer):
-        store_profile = _get_or_create_store_profile(self.request.user)
+        store_profile = resolve_store_profile(
+            self.request, create_for_authenticated=True
+        )
         serializer.save(seller=store_profile)
 
     @action(detail=True, methods=["post"], url_path="accept")
@@ -55,8 +52,11 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        profile = resolve_store_profile(self.request)
+        if profile is None:
+            return StockMovement.objects.none()
         return StockMovement.objects.filter(
-            variant__product__seller__user=self.request.user
+            variant__product__seller=profile
         ).select_related("variant__product", "invoice")
 
 
@@ -67,8 +67,11 @@ class DeficitForecastViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        profile = resolve_store_profile(self.request)
+        if profile is None:
+            return DeficitForecast.objects.none()
         return DeficitForecast.objects.filter(
-            variant__product__seller__user=self.request.user
+            variant__product__seller=profile
         ).select_related("variant__product")
 
     @action(detail=True, methods=["post"], url_path="recalculate")

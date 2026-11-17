@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import axios from "axios";
 import {
   CheckCircle2,
   CloudDownload,
@@ -16,19 +17,30 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { API_BASE_URL, syncApi, type LiderSyncStatusDTO } from "@/lib/api";
 
 interface LiderSyncSectionProps {
   syncStatus?: LiderSyncStatusDTO;
+  isLoading?: boolean;
   onRefreshStatus: () => void;
 }
 
 export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
   syncStatus,
+  isLoading = false,
   onRefreshStatus,
 }) => {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const extractError = (err: unknown, fallback: string): string => {
+    if (axios.isAxiosError(err)) {
+      const detail = err.response?.data?.detail;
+      if (typeof detail === "string" && detail.trim()) return detail;
+    }
+    return fallback;
+  };
 
   const handlePullProducts = async () => {
     setBusy(true);
@@ -36,12 +48,15 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
     try {
       const res = await syncApi.pullProducts();
       setActionMessage(
-        `Pull complete: ${res.created_products} created, ${res.updated_products} updated.`
+        `Sinxronizatsiya yakunlandi: ${res.created_products} ta yaratildi, ${res.updated_products} ta yangilandi.`
       );
       onRefreshStatus();
     } catch (err) {
       setActionMessage(
-        "Sync request requires authenticated session & valid Lider_crm env configuration."
+        extractError(
+          err,
+          "Mahsulotlarni tortib olishda xatolik yuz berdi. Backend va Lider_crm sozlamalarini tekshiring."
+        )
       );
     } finally {
       setBusy(false);
@@ -53,16 +68,32 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
     setActionMessage(null);
     try {
       const res = await syncApi.pushStock();
-      setActionMessage(`Pushed stock levels for ${res.pushed_skus} SKUs.`);
+      setActionMessage(`${res.pushed_skus} ta SKU qoldig'i yuborildi.`);
       onRefreshStatus();
     } catch (err) {
       setActionMessage(
-        "Stock push requires authenticated session & valid Lider_crm env configuration."
+        extractError(
+          err,
+          "Qoldiqlarni yuborishda xatolik yuz berdi. Backend va Lider_crm sozlamalarini tekshiring."
+        )
       );
     } finally {
       setBusy(false);
     }
   };
+
+  if (!isLoading && !syncStatus) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <EmptyState
+            title="Ma'lumot topilmadi"
+            description="Lider CRM sinxronizatsiya holatini API dan olish imkoni bo'lmadi."
+          />
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -78,12 +109,12 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
                 variant={syncStatus?.api_url_configured ? "success" : "warning"}
               >
                 {syncStatus?.api_url_configured
-                  ? "Configured"
-                  : "Awaiting Auth / Env"}
+                  ? "Sozlangan"
+                  : "Sozlanmagan"}
               </Badge>
             </div>
             <p className="mt-2 truncate font-mono text-xs text-slate-500">
-              {syncStatus?.lider_api_url || "Injected via backend .env"}
+              {syncStatus?.lider_api_url || "Kiritilmagan"}
             </p>
           </CardContent>
         </Card>
@@ -98,11 +129,11 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
               variant={syncStatus?.api_key_configured ? "success" : "warning"}
             >
               {syncStatus?.api_key_configured
-                ? "Loaded from .env"
-                : "Not Verified"}
+                ? ".env dan yuklangan"
+                : "Topilmadi"}
             </Badge>
             <p className="mt-2 text-xs text-slate-500">
-              Never exposed to client bundle
+              Faqat backend muhitida saqlanadi
             </p>
           </CardContent>
         </Card>
@@ -119,8 +150,8 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
               }
             >
               {syncStatus?.webhook_secret_configured
-                ? "HMAC-SHA256 Active"
-                : "Awaiting Secret"}
+                ? "HMAC-SHA256 Faol"
+                : "Kalit sozlanmagan"}
             </Badge>
             <p className="mt-2 font-mono text-xs text-slate-500">
               {API_BASE_URL}/sync/webhook/
@@ -131,17 +162,17 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
 
       <Card>
         <CardHeader>
-          <CardTitle>Bidirectional Synchronization Controls</CardTitle>
+          <CardTitle>Ikki tomonlama sinxronizatsiya boshqaruvi</CardTitle>
           <CardDescription>
-            Pull products from Lider_crm or push updated BaseMarket MXIK catalog
-            & SKU stock buckets via Celery / HTTPX.
+            Lider_crm dan mahsulotlarni tortish yoki BaseMarket MXIK katalogi va
+            SKU qoldiqlarini yuborish.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={handlePullProducts} disabled={busy}>
               <CloudDownload className="h-4 w-4" />
-              Pull Products from Lider_crm
+              Lider_crm dan mahsulotlarni olish
             </Button>
             <Button
               variant="outline"
@@ -149,7 +180,7 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
               disabled={busy}
             >
               <CloudUpload className="h-4 w-4" />
-              Push Stock Levels to Lider_crm
+              Qoldiqlarni Lider_crm ga yuborish
             </Button>
           </div>
 
@@ -160,32 +191,39 @@ export const LiderSyncSection: React.FC<LiderSyncSectionProps> = ({
             </div>
           )}
 
-          <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
-            <div>
-              <p className="text-xs text-slate-500">Total Products</p>
-              <p className="text-lg font-bold text-slate-900">
-                {syncStatus?.total_products ?? 0}
-              </p>
+          {syncStatus && syncStatus.total_products === 0 ? (
+            <EmptyState
+              title="Ma'lumot topilmadi"
+              description="Sinxronizatsiya uchun bazada mahsulotlar mavjud emas."
+            />
+          ) : (
+            <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
+              <div>
+                <p className="text-xs text-slate-500">Jami mahsulotlar</p>
+                <p className="text-lg font-bold text-slate-900">
+                  {syncStatus?.total_products ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Sinxronlangan</p>
+                <p className="text-lg font-bold text-emerald-700">
+                  {syncStatus?.synced_products ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Kutilmoqda</p>
+                <p className="text-lg font-bold text-amber-700">
+                  {syncStatus?.pending_products ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Xatolik</p>
+                <p className="text-lg font-bold text-rose-700">
+                  {syncStatus?.failed_products ?? 0}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Synced</p>
-              <p className="text-lg font-bold text-emerald-700">
-                {syncStatus?.synced_products ?? 0}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-500">Pending</p>
-              <p className="text-lg font-bold text-amber-700">
-                {syncStatus?.pending_products ?? 0}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-500">Failed</p>
-              <p className="text-lg font-bold text-rose-700">
-                {syncStatus?.failed_products ?? 0}
-              </p>
-            </div>
-          </div>
+          )}
         </CardContent>
       </Card>
     </div>
