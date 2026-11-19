@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,8 +16,12 @@ from .serializers import (
 class SellerBalanceView(APIView):
     """Retrieve the authenticated seller's available and hold balance."""
 
+    serializer_class = SellerBalanceSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(
+        responses={200: SellerBalanceSerializer},
+    )
     def get(self, request):
         profile = resolve_store_profile(request, create_for_authenticated=True)
         balance, _ = SellerBalance.objects.get_or_create(seller=profile)
@@ -48,6 +53,13 @@ class PayoutRequestViewSet(viewsets.ModelViewSet):
         return PayoutRequest.objects.filter(
             seller=profile
         ).select_related("seller")
+
+    @extend_schema(
+        request=PayoutRequestSerializer,
+        responses={201: PayoutRequestSerializer},
+    )
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         profile = resolve_store_profile(

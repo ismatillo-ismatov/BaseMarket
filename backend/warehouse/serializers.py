@@ -123,3 +123,25 @@ class DeficitForecastSerializer(serializers.ModelSerializer):
             "risk_level",
             "last_calculated_at",
         ]
+
+
+class StockInInvoiceAcceptSerializer(serializers.Serializer):
+    notes = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Qabul qilish bo'yicha qo'shimcha izoh (ixtiyoriy)",
+    )
+
+
+class DeficitForecastRecalculateSerializer(serializers.Serializer):
+    target_coverage_days = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text="Maqsadli zaxira kunlari (ixtiyoriy, masalan: 30)",
+    )
+    average_daily_sales = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        help_text="O'rtacha kunlik sotuv miqdori (ixtiyoriy)",
+    )

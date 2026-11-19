@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,9 +14,14 @@ from .authentication import (
 )
 from .models import StoreProfile
 from .serializers import (
-    SellerLoginSerializer,
-    SellerRegistrationSerializer,
+    AuthTokenResponseSerializer,
+    DetailMessageSerializer,
+    LoginSerializer,
+    LogoutRequestSerializer,
+    RegisterSerializer,
     StoreProfileSerializer,
+    TokenRefreshRequestSerializer,
+    TokenRefreshResponseSerializer,
     UserProfileSerializer,
 )
 
@@ -32,8 +38,15 @@ def _ensure_seller_store_and_balance(user) -> StoreProfile:
 class SellerRegisterView(generics.CreateAPIView):
     """Public registration endpoint for onboarding a new B2B Seller & Store."""
 
-    serializer_class = SellerRegistrationSerializer
+    serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+
+    @extend_schema(
+        request=RegisterSerializer,
+        responses={201: AuthTokenResponseSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -58,10 +71,15 @@ class SellerRegisterView(generics.CreateAPIView):
 class SellerLoginView(APIView):
     """Public login endpoint setting HttpOnly JWT cookies and returning in-memory access token."""
 
+    serializer_class = LoginSerializer
     permission_classes = [permissions.AllowAny]
 
+    @extend_schema(
+        request=LoginSerializer,
+        responses={200: AuthTokenResponseSerializer},
+    )
     def post(self, request):
-        serializer = SellerLoginSerializer(
+        serializer = LoginSerializer(
             data=request.data, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
@@ -85,8 +103,13 @@ class SellerLoginView(APIView):
 class SellerLogoutView(APIView):
     """Clear HttpOnly JWT cookies and end the seller session."""
 
+    serializer_class = LogoutRequestSerializer
     permission_classes = [permissions.AllowAny]
 
+    @extend_schema(
+        request=LogoutRequestSerializer,
+        responses={200: DetailMessageSerializer},
+    )
     def post(self, request):
         response = Response(
             {"detail": "Tizimdan muvaffaqiyatli chiqildi."},
@@ -98,8 +121,16 @@ class SellerLogoutView(APIView):
 class CookieTokenRefreshView(APIView):
     """Refresh access token using either request body or HttpOnly refresh_token cookie."""
 
+    serializer_class = TokenRefreshRequestSerializer
     permission_classes = [permissions.AllowAny]
 
+    @extend_schema(
+        request=TokenRefreshRequestSerializer,
+        responses={
+            200: TokenRefreshResponseSerializer,
+            401: DetailMessageSerializer,
+        },
+    )
     def post(self, request):
         raw_refresh = request.data.get("refresh") or request.COOKIES.get(
             REFRESH_COOKIE_NAME
@@ -126,8 +157,12 @@ class CookieTokenRefreshView(APIView):
 class CurrentSellerView(APIView):
     """Retrieve the authenticated user and associated StoreProfile."""
 
+    serializer_class = UserProfileSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(
+        responses={200: UserProfileSerializer},
+    )
     def get(self, request):
         _ensure_seller_store_and_balance(request.user)
         serializer = UserProfileSerializer(request.user)
@@ -142,3 +177,23 @@ class StoreProfileDetailView(generics.RetrieveUpdateAPIView):
 
     def get_object(self):
         return _ensure_seller_store_and_balance(self.request.user)
+
+    @extend_schema(
+        responses={200: StoreProfileSerializer},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        request=StoreProfileSerializer,
+        responses={200: StoreProfileSerializer},
+    )
+    def put(self, request, *args, **kwargs):
+        return super().put(request, *args, **kwargs)
+
+    @extend_schema(
+        request=StoreProfileSerializer,
+        responses={200: StoreProfileSerializer},
+    )
+    def patch(self, request, *args, **kwargs):
+        return super().patch(request, *args, **kwargs)

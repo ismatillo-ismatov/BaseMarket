@@ -49,9 +49,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "role", "is_verified_seller"]
 
 
-class SellerLoginSerializer(serializers.Serializer):
-    username = serializers.CharField()
-    password = serializers.CharField(write_only=True)
+class LoginSerializer(serializers.Serializer):
+    username = serializers.CharField(help_text="Foydalanuvchi nomi (username) yoki email manzili")
+    password = serializers.CharField(write_only=True, help_text="Foydalanuvchi paroli")
 
     def validate(self, attrs):
         identifier = attrs.get("username", "").strip()
@@ -80,7 +80,7 @@ class SellerLoginSerializer(serializers.Serializer):
         return attrs
 
 
-class SellerRegistrationSerializer(serializers.ModelSerializer):
+class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     store_name = serializers.CharField(write_only=True, max_length=150, required=False)
     shop_name = serializers.CharField(write_only=True, max_length=150, required=False)
@@ -143,3 +143,37 @@ class SellerRegistrationSerializer(serializers.ModelSerializer):
         )
         SellerBalance.objects.create(seller=store_profile)
         return user
+
+
+class AuthTokenResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    user = UserProfileSerializer()
+
+
+class TokenRefreshRequestSerializer(serializers.Serializer):
+    refresh = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Refresh token (ixtiyoriy, agar HttpOnly cookie mavjud bo'lsa)",
+    )
+
+
+class TokenRefreshResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+
+
+class LogoutRequestSerializer(serializers.Serializer):
+    refresh = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Ixtiyoriy refresh token",
+    )
+
+
+class DetailMessageSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+# Backward-compatible aliases
+SellerLoginSerializer = LoginSerializer
+SellerRegistrationSerializer = RegisterSerializer

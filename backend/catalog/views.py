@@ -59,6 +59,7 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
 class PricingCalculatorView(APIView):
     """Stateless endpoint to preview BaseMarket commission, payout, and CPA offer price."""
 
+    serializer_class = PriceCalculationRequestSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     @extend_schema(
