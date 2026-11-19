@@ -14,6 +14,7 @@ class StockInInvoice(models.Model):
         DRAFT = "DRAFT", "Draft"
         SUBMITTED = "SUBMITTED", "Submitted to Warehouse"
         ACCEPTED = "ACCEPTED", "Accepted & Stocked"
+        REJECTED = "REJECTED", "Rejected"
         CANCELLED = "CANCELLED", "Cancelled"
 
     invoice_number = models.CharField(max_length=40, unique=True, blank=True)
@@ -61,17 +62,44 @@ class StockInInvoice(models.Model):
         super().save(*args, **kwargs)
 
     @transaction.atomic
-    def accept_invoice(self, user=None) -> None:
+    def accept_invoice(
+        self,
+        user=None,
+        items_accepted: dict[int, int] | None = None,
+        variant_accepted: dict[int, int] | None = None,
+        default_accepted_quantity: int | None = None,
+    ) -> None:
         """Accept this Kirim nakladnoy, increment variant stock, and record stock movements."""
         invoice = StockInInvoice.objects.select_for_update().get(pk=self.pk)
         if invoice.status == self.Status.ACCEPTED:
             raise ValueError("Invoice is already accepted.")
-        if invoice.status == self.Status.CANCELLED:
-            raise ValueError("Cannot accept a cancelled invoice.")
+        if invoice.status in (self.Status.CANCELLED, self.Status.REJECTED):
+            raise ValueError("Cannot accept a rejected or cancelled invoice.")
+
+        items_map = items_accepted or {}
+        variants_map = variant_accepted or {}
 
         items = invoice.items.select_related("variant").select_for_update()
         for item in items:
-            qty = item.accepted_quantity if item.accepted_quantity > 0 else item.declared_quantity
+            if item.id in items_map:
+                qty = int(items_map[item.id])
+            elif item.variant_id in variants_map:
+                qty = int(variants_map[item.variant_id])
+            elif default_accepted_quantity is not None:
+                qty = int(default_accepted_quantity)
+            else:
+                qty = (
+                    item.accepted_quantity
+                    if item.accepted_quantity > 0
+                    else item.declared_quantity
+                )
+
+            if qty < 0:
+                raise ValueError("Accepted quantity cannot be negative.")
+
+            item.accepted_quantity = qty
+            item.save(update_fields=["accepted_quantity"])
+
             if qty <= 0:
                 continue
 
@@ -79,10 +107,6 @@ class StockInInvoice(models.Model):
             stock_before = variant.in_stock
             variant.in_stock = stock_before + qty
             variant.save(update_fields=["in_stock", "updated_at"])
-
-            if item.accepted_quantity == 0:
-                item.accepted_quantity = qty
-                item.save(update_fields=["accepted_quantity"])
 
             StockMovement.objects.create(
                 variant=variant,
@@ -103,6 +127,21 @@ class StockInInvoice(models.Model):
         invoice.accepted_at = timezone.now()
         invoice.accepted_by = user
         invoice.save(update_fields=["status", "accepted_at", "accepted_by", "updated_at"])
+
+    @transaction.atomic
+    def reject_invoice(self, user=None, notes: str | None = None) -> None:
+        """Reject this Kirim nakladnoy without incrementing stock."""
+        invoice = StockInInvoice.objects.select_for_update().get(pk=self.pk)
+        if invoice.status == self.Status.ACCEPTED:
+            raise ValueError("Cannot reject an already accepted invoice.")
+        if invoice.status in (self.Status.CANCELLED, self.Status.REJECTED):
+            raise ValueError("Invoice is already rejected or cancelled.")
+
+        invoice.items.update(accepted_quantity=0)
+        invoice.status = self.Status.REJECTED
+        if notes:
+            invoice.notes = notes
+        invoice.save(update_fields=["status", "notes", "updated_at"])
 
     def __str__(self) -> str:
         return f"{self.invoice_number} ({self.status})"

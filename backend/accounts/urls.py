@@ -13,6 +13,7 @@ urlpatterns = [
     path("login/", SellerLoginView.as_view(), name="seller-login"),
     path("register/", SellerRegisterView.as_view(), name="seller-register"),
     path("logout/", SellerLogoutView.as_view(), name="seller-logout"),
+    path("refresh/", CookieTokenRefreshView.as_view(), name="seller-token-refresh"),
     path("me/", CurrentSellerView.as_view(), name="current-seller"),
     path("store/", StoreProfileDetailView.as_view(), name="store-profile"),
     # Standard JWT aliases

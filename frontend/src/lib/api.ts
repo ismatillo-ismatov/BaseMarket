@@ -119,10 +119,26 @@ export interface UserProfileDTO {
   first_name: string;
   last_name: string;
   phone_number: string;
-  role: "SELLER" | "WAREHOUSE_MANAGER" | "ADMIN";
+  role: "SELLER" | "WAREHOUSE_MANAGER" | "ADMIN" | "warehouse" | string;
+  is_staff?: boolean;
+  is_superuser?: boolean;
+  is_warehouse_manager?: boolean;
   is_verified_seller: boolean;
   store_profile: StoreProfileDTO | null;
   seller_profile: StoreProfileDTO | null;
+}
+
+export function isWarehouseManagerUser(user?: UserProfileDTO | null): boolean {
+  if (!user) return false;
+  const roleUpper = (user.role || "").toUpperCase();
+  return Boolean(
+    user.is_warehouse_manager ||
+      user.is_staff ||
+      user.is_superuser ||
+      roleUpper === "WAREHOUSE_MANAGER" ||
+      roleUpper === "WAREHOUSE" ||
+      roleUpper === "ADMIN"
+  );
 }
 
 export interface AuthResponseDTO {
@@ -142,9 +158,20 @@ export interface SellerRegisterPayloadDTO {
   inn_pinfl?: string;
 }
 
+export interface CategoryDTO {
+  id: number;
+  name: string;
+  slug: string;
+  parent: number | null;
+  default_commission_rate: string;
+  external_lider_category_id: string | null;
+  is_active: boolean;
+}
+
 export interface ProductVariantDTO {
   id: number;
   product: number;
+  product_title?: string;
   sku_code: string;
   color: string;
   size: string;
@@ -159,10 +186,13 @@ export interface ProductVariantDTO {
 export interface ProductDTO {
   id: number;
   title: string;
+  description?: string;
+  category?: number | null;
   category_name?: string;
   mxik_code: string;
   external_lider_id: string | null;
   base_seller_price: string;
+  cost_price?: string;
   platform_commission_rate: string;
   offer_price: string;
   net_seller_payout: string;
@@ -170,6 +200,38 @@ export interface ProductDTO {
   sync_status: "PENDING" | "SYNCED" | "FAILED";
   last_synced_at: string | null;
   variants: ProductVariantDTO[];
+}
+
+export interface CreateProductVariantInputDTO {
+  sku_code: string;
+  color?: string;
+  size?: string;
+  barcode?: string;
+}
+
+export interface CreateProductPayloadDTO {
+  title: string;
+  mxik_code: string;
+  category?: number | null;
+  cost_price: number | string;
+  base_seller_price?: number | string;
+  offer_price: number | string;
+  description?: string;
+  variants: CreateProductVariantInputDTO[];
+}
+
+export interface CreateStockInInvoiceItemInputDTO {
+  variant: number;
+  quantity: number;
+  declared_quantity?: number;
+  declared_unit_cost?: number | string;
+}
+
+export interface CreateStockInInvoicePayloadDTO {
+  warehouse_location?: string;
+  expected_delivery_date?: string | null;
+  notes?: string;
+  items: CreateStockInInvoiceItemInputDTO[];
 }
 
 export interface PriceBreakdownDTO {
@@ -184,17 +246,40 @@ export interface PriceBreakdownDTO {
 export interface StockInInvoiceDTO {
   id: number;
   invoice_number: string;
-  status: "DRAFT" | "SUBMITTED" | "ACCEPTED" | "CANCELLED";
+  seller?: number;
+  seller_store_name?: string;
+  seller_username?: string;
+  status: "DRAFT" | "SUBMITTED" | "ACCEPTED" | "REJECTED" | "CANCELLED";
   warehouse_location: string;
+  notes?: string;
   expected_delivery_date: string | null;
+  accepted_at?: string | null;
+  accepted_by?: number | null;
+  accepted_by_username?: string | null;
   created_at: string;
+  updated_at?: string;
   items: {
     id: number;
+    variant?: number;
     sku_code: string;
     product_title: string;
     declared_quantity: number;
     accepted_quantity: number;
+    declared_unit_cost?: string;
   }[];
+}
+
+export interface AcceptStockInInvoicePayloadDTO {
+  notes?: string;
+  items?: {
+    id: number;
+    accepted_quantity: number;
+  }[];
+}
+
+export interface RejectStockInInvoicePayloadDTO {
+  notes?: string;
+  reason?: string;
 }
 
 export interface StockMovementDTO {
@@ -202,12 +287,15 @@ export interface StockMovementDTO {
   variant: number;
   sku_code: string;
   product_title: string;
+  seller_store_name?: string;
   movement_type: string;
   quantity_change: number;
   stock_before: number;
   stock_after: number;
   reference_id: string;
   notes: string;
+  performed_by?: number | null;
+  performed_by_username?: string | null;
   created_at: string;
 }
 
@@ -300,6 +388,46 @@ export const authApi = {
   },
 };
 
+function unwrapPaginatedResults<T>(data: { results?: T[] } | T[]): T[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return data?.results ?? [];
+}
+
+export function extractApiErrorMessage(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    if (!err.response) {
+      return `Backend server bilan aloqa o'rnatib bo'lmadi (${API_BASE_URL}).`;
+    }
+    const data = err.response.data;
+    if (data && typeof data === "object") {
+      if (typeof data.detail === "string" && data.detail.trim()) {
+        return data.detail;
+      }
+      const messages: string[] = [];
+      for (const [key, val] of Object.entries(data)) {
+        if (Array.isArray(val) && val.length > 0) {
+          const first = val[0];
+          if (typeof first === "string") {
+            messages.push(`${key}: ${first}`);
+          } else if (first && typeof first === "object") {
+            messages.push(`${key}: ${JSON.stringify(first)}`);
+          }
+        } else if (typeof val === "string") {
+          messages.push(`${key}: ${val}`);
+        } else if (val && typeof val === "object") {
+          messages.push(`${key}: ${JSON.stringify(val)}`);
+        }
+      }
+      if (messages.length > 0) {
+        return messages.join(" | ");
+      }
+    }
+  }
+  return fallback;
+}
+
 export const catalogApi = {
   calculatePrice: async (payload: {
     base_seller_price: number;
@@ -312,32 +440,104 @@ export const catalogApi = {
     );
     return data;
   },
+  listCategories: async () => {
+    const { data } = await apiClient.get<{ results?: CategoryDTO[] } | CategoryDTO[]>(
+      "/catalog/categories/"
+    );
+    return unwrapPaginatedResults(data);
+  },
   listProducts: async () => {
-    const { data } = await apiClient.get<{ results: ProductDTO[] }>(
+    const { data } = await apiClient.get<{ results?: ProductDTO[] } | ProductDTO[]>(
       "/catalog/products/"
     );
-    return data.results ?? [];
+    return unwrapPaginatedResults(data);
+  },
+  createProduct: async (payload: CreateProductPayloadDTO) => {
+    const { data } = await apiClient.post<ProductDTO>("/catalog/products/", {
+      ...payload,
+      base_seller_price: payload.base_seller_price ?? payload.cost_price,
+      cost_price: payload.cost_price,
+    });
+    return data;
+  },
+  listVariants: async () => {
+    const { data } = await apiClient.get<
+      { results?: ProductVariantDTO[] } | ProductVariantDTO[]
+    >("/catalog/variants/");
+    return unwrapPaginatedResults(data);
+  },
+  createVariant: async (
+    payload: CreateProductVariantInputDTO & { product: number }
+  ) => {
+    const { data } = await apiClient.post<ProductVariantDTO>(
+      "/catalog/variants/",
+      payload
+    );
+    return data;
   },
 };
 
 export const warehouseApi = {
   listInvoices: async () => {
-    const { data } = await apiClient.get<{ results: StockInInvoiceDTO[] }>(
-      "/warehouse/invoices/"
+    const { data } = await apiClient.get<
+      { results?: StockInInvoiceDTO[] } | StockInInvoiceDTO[]
+    >("/warehouse/invoices/");
+    return unwrapPaginatedResults(data);
+  },
+  createInvoice: async (payload: CreateStockInInvoicePayloadDTO) => {
+    const normalizedItems = payload.items.map((item) => ({
+      ...item,
+      quantity: item.quantity,
+      declared_quantity: item.declared_quantity ?? item.quantity,
+    }));
+    const { data } = await apiClient.post<StockInInvoiceDTO>(
+      "/warehouse/invoices/",
+      {
+        warehouse_location:
+          payload.warehouse_location?.trim() ||
+          "Tashkent Main Fulfillment Hub",
+        expected_delivery_date: payload.expected_delivery_date || null,
+        notes: payload.notes?.trim() || "",
+        items: normalizedItems,
+      }
     );
-    return data.results ?? [];
+    return data;
+  },
+  acceptInvoice: async (
+    invoiceId: number,
+    payload?: AcceptStockInInvoicePayloadDTO | string
+  ) => {
+    const body: AcceptStockInInvoicePayloadDTO =
+      typeof payload === "string" ? { notes: payload } : payload ?? {};
+    const { data } = await apiClient.post<StockInInvoiceDTO>(
+      `/warehouse/invoices/${invoiceId}/accept/`,
+      body
+    );
+    return data;
+  },
+  rejectInvoice: async (
+    invoiceId: number,
+    payload?: RejectStockInInvoicePayloadDTO | string
+  ) => {
+    const body: RejectStockInInvoicePayloadDTO =
+      typeof payload === "string" ? { notes: payload } : payload ?? {};
+    const { data } = await apiClient.post<StockInInvoiceDTO>(
+      `/warehouse/invoices/${invoiceId}/reject/`,
+      body
+    );
+    return data;
   },
   listMovements: async () => {
-    const { data } = await apiClient.get<{ results: StockMovementDTO[] }>(
-      "/warehouse/movements/"
-    );
-    return data.results ?? [];
+    const { data } = await apiClient.get<
+      { results?: StockMovementDTO[] } | StockMovementDTO[]
+    >("/warehouse/movements/");
+    return unwrapPaginatedResults(data);
   },
   listDeficits: async () => {
-    const { data } = await apiClient.get<{ results: DeficitForecastDTO[] }>(
-      "/warehouse/deficit-forecasts/"
-    );
-    return data.results ?? [];
+    const { data } = await apiClient.get<
+      { results?: DeficitForecastDTO[] } | DeficitForecastDTO[]
+    >("/warehouse/deficit-forecasts/");
+    return unwrapPaginatedResults(data);
   },
 };
 

@@ -7,13 +7,16 @@ import {
   Lock,
   LogIn,
   Mail,
+  Moon,
   Phone,
   ShieldCheck,
   Store,
+  Sun,
   User,
   UserPlus,
 } from "lucide-react";
 import { API_BASE_URL, APP_NAME, authApi, type UserProfileDTO } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
 
 interface AuthPageProps {
   onAuthSuccess: (user: UserProfileDTO) => void;
@@ -48,6 +51,7 @@ function parseApiError(err: unknown): string {
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess }) => {
+  const { theme, toggleTheme } = useTheme();
   const [mode, setMode] = useState<AuthMode>("login");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -109,17 +113,36 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess }) => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-950 px-4 py-12 text-slate-100">
+    <div className="relative flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          {theme === "dark" ? (
+            <>
+              <Sun className="h-4 w-4 text-amber-400" />
+              <span>Light rejim</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-4 w-4 text-slate-600" />
+              <span>Dark rejim</span>
+            </>
+          )}
+        </button>
+      </div>
       <div className="mx-auto w-full max-w-md">
         {/* Brand Header */}
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/30">
             <Boxes className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             {APP_NAME} Seller Portal
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             B2B Sotuvchilar va Ombor Boshqaruvi Platformasi
           </p>
         </div>

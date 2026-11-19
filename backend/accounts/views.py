@@ -61,6 +61,7 @@ class SellerRegisterView(generics.CreateAPIView):
         response = Response(
             {
                 "access": access_token,
+                "refresh": refresh_token,
                 "user": UserProfileSerializer(user).data,
             },
             status=status.HTTP_201_CREATED,
@@ -69,7 +70,7 @@ class SellerRegisterView(generics.CreateAPIView):
 
 
 class SellerLoginView(APIView):
-    """Public login endpoint setting HttpOnly JWT cookies and returning in-memory access token."""
+    """Public login endpoint setting HttpOnly JWT cookies and returning access & refresh tokens."""
 
     serializer_class = LoginSerializer
     permission_classes = [permissions.AllowAny]
@@ -93,6 +94,7 @@ class SellerLoginView(APIView):
         response = Response(
             {
                 "access": access_token,
+                "refresh": refresh_token,
                 "user": UserProfileSerializer(user).data,
             },
             status=status.HTTP_200_OK,
@@ -132,9 +134,13 @@ class CookieTokenRefreshView(APIView):
         },
     )
     def post(self, request):
-        raw_refresh = request.data.get("refresh") or request.COOKIES.get(
-            REFRESH_COOKIE_NAME
+        body_refresh = (
+            (request.data.get("refresh") or "").strip()
+            if hasattr(request.data, "get")
+            else ""
         )
+        cookie_refresh = (request.COOKIES.get(REFRESH_COOKIE_NAME) or "").strip()
+        raw_refresh = body_refresh or cookie_refresh
         if not raw_refresh:
             return Response(
                 {"detail": "Refresh token topilmadi."},
@@ -143,6 +149,7 @@ class CookieTokenRefreshView(APIView):
         try:
             refresh = RefreshToken(raw_refresh)
             access_token = str(refresh.access_token)
+            refresh_token = str(refresh)
         except (InvalidToken, TokenError):
             response = Response(
                 {"detail": "Refresh token yaroqsiz yoki muddati tugagan."},
@@ -150,8 +157,14 @@ class CookieTokenRefreshView(APIView):
             )
             return clear_jwt_cookies(response)
 
-        response = Response({"access": access_token}, status=status.HTTP_200_OK)
-        return set_jwt_cookies(response, access_token)
+        response = Response(
+            {
+                "access": access_token,
+                "refresh": refresh_token,
+            },
+            status=status.HTTP_200_OK,
+        )
+        return set_jwt_cookies(response, access_token, refresh_token)
 
 
 class CurrentSellerView(APIView):

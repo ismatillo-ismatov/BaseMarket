@@ -3,8 +3,10 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import StoreProfile
+from .selectors import is_warehouse_user
 
 User = get_user_model()
+
 
 
 class StoreProfileSerializer(serializers.ModelSerializer):
@@ -31,6 +33,9 @@ class StoreProfileSerializer(serializers.ModelSerializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     store_profile = StoreProfileSerializer(read_only=True)
     seller_profile = StoreProfileSerializer(source="store_profile", read_only=True)
+    role = serializers.SerializerMethodField()
+    is_staff = serializers.SerializerMethodField()
+    is_warehouse_manager = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -42,11 +47,32 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "last_name",
             "phone_number",
             "role",
+            "is_staff",
+            "is_superuser",
+            "is_warehouse_manager",
             "is_verified_seller",
             "store_profile",
             "seller_profile",
         ]
-        read_only_fields = ["id", "role", "is_verified_seller"]
+        read_only_fields = [
+            "id",
+            "role",
+            "is_staff",
+            "is_superuser",
+            "is_warehouse_manager",
+            "is_verified_seller",
+        ]
+
+    def get_is_warehouse_manager(self, obj) -> bool:
+        return is_warehouse_user(obj)
+
+    def get_is_staff(self, obj) -> bool:
+        return bool(obj.is_staff or is_warehouse_user(obj))
+
+    def get_role(self, obj) -> str:
+        if is_warehouse_user(obj) and obj.role == User.Role.SELLER:
+            return User.Role.WAREHOUSE_MANAGER
+        return obj.role
 
 
 class LoginSerializer(serializers.Serializer):
@@ -147,6 +173,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class AuthTokenResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
+    refresh = serializers.CharField()
     user = UserProfileSerializer()
 
 
@@ -154,12 +181,13 @@ class TokenRefreshRequestSerializer(serializers.Serializer):
     refresh = serializers.CharField(
         required=False,
         allow_blank=True,
-        help_text="Refresh token (ixtiyoriy, agar HttpOnly cookie mavjud bo'lsa)",
+        help_text="Refresh token (HttpOnly cookie yoki JSON body orqali yuboriladi)",
     )
 
 
 class TokenRefreshResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
+    refresh = serializers.CharField()
 
 
 class LogoutRequestSerializer(serializers.Serializer):

@@ -23,6 +23,26 @@
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.75rem;
   }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 47.4% 9.2%;
+    --card-foreground: 210 40% 98%;
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 15.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 19%;
+    --input: 217.2 32.6% 19%;
+    --ring: 224.3 76.3% 48%;
+  }
 }
 
 @layer base {
@@ -30,6 +50,101 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground transition-colors duration-200;
   }
+}
+
+/* Dark mode harmony for slate surfaces across dashboard panels */
+.dark .bg-white {
+  background-color: hsl(222.2 47.4% 9.2%);
+}
+.dark .bg-white\/90 {
+  background-color: hsl(222.2 47.4% 9.2% / 0.92);
+}
+.dark .bg-slate-50 {
+  background-color: hsl(222.2 84% 4.9%);
+}
+.dark .bg-slate-50\/70,
+.dark .bg-slate-50\/50 {
+  background-color: hsl(217.2 32.6% 12% / 0.7);
+}
+.dark .bg-slate-100 {
+  background-color: hsl(217.2 32.6% 17%);
+}
+.dark .text-slate-900 {
+  color: hsl(210 40% 96%);
+}
+.dark .text-slate-800 {
+  color: hsl(210 40% 90%);
+}
+.dark .text-slate-700 {
+  color: hsl(214 32% 82%);
+}
+.dark .text-slate-600 {
+  color: hsl(215 20% 70%);
+}
+.dark .text-slate-500 {
+  color: hsl(215 16% 60%);
+}
+.dark .border-slate-200 {
+  border-color: hsl(217.2 32.6% 19%);
+}
+.dark .border-slate-300 {
+  border-color: hsl(217.2 32.6% 24%);
+}
+.dark .from-white {
+  --tw-gradient-from: hsl(222.2 47.4% 9.2%) var(--tw-gradient-from-position);
+}
+.dark .to-blue-50\/40 {
+  --tw-gradient-to: hsl(217.2 40% 13% / 0.4) var(--tw-gradient-to-position);
+}
+.dark .bg-emerald-50,
+.dark .bg-emerald-50\/70,
+.dark .bg-emerald-50\/40 {
+  background-color: hsl(160 84% 12% / 0.45);
+}
+.dark .border-emerald-200,
+.dark .border-emerald-300 {
+  border-color: hsl(160 60% 25% / 0.6);
+}
+.dark .text-emerald-950,
+.dark .text-emerald-900,
+.dark .text-emerald-800,
+.dark .text-emerald-700 {
+  color: hsl(152 76% 74%);
+}
+.dark .bg-amber-50,
+.dark .bg-amber-50\/70,
+.dark .bg-amber-50\/60,
+.dark .bg-amber-50\/40 {
+  background-color: hsl(38 92% 14% / 0.45);
+}
+.dark .border-amber-200,
+.dark .border-amber-300 {
+  border-color: hsl(38 70% 28% / 0.6);
+}
+.dark .text-amber-950,
+.dark .text-amber-900,
+.dark .text-amber-800,
+.dark .text-amber-700 {
+  color: hsl(43 96% 74%);
+}
+.dark .bg-rose-50 {
+  background-color: hsl(346 77% 14% / 0.45);
+}
+.dark .border-rose-200,
+.dark .border-rose-300 {
+  border-color: hsl(346 65% 28% / 0.6);
+}
+.dark .text-rose-800,
+.dark .text-rose-700 {
+  color: hsl(350 89% 76%);
+}
+.dark .bg-blue-50,
+.dark .bg-blue-50\/70 {
+  background-color: hsl(217 91% 16% / 0.45);
+}
+.dark .text-blue-800,
+.dark .text-blue-700 {
+  color: hsl(213 94% 78%);
 }

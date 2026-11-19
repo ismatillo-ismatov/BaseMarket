@@ -3,33 +3,53 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from accounts.selectors import resolve_store_profile
+from accounts.selectors import is_warehouse_user, resolve_store_profile
 
 from .models import DeficitForecast, StockInInvoice, StockMovement
 from .serializers import (
     DeficitForecastRecalculateSerializer,
     DeficitForecastSerializer,
     StockInInvoiceAcceptSerializer,
+    StockInInvoiceRejectSerializer,
     StockInInvoiceSerializer,
     StockMovementSerializer,
 )
 
 
+class IsWarehouseManager(permissions.BasePermission):
+    """Allow access only to Warehouse Managers / Staff users."""
+
+    message = "Faqat omborchi (Warehouse Manager / Staff) nakladnoyni tasdiqlashi yoki rad etishi mumkin."
+
+    def has_permission(self, request, view) -> bool:
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and is_warehouse_user(request.user)
+        )
+
+
 class StockInInvoiceViewSet(viewsets.ModelViewSet):
-    """Manage Kirim nakladnoy (stock-in invoices) and accept deliveries into stock."""
+    """Manage Kirim nakladnoy (stock-in invoices) and accept/reject deliveries into stock."""
 
     serializer_class = StockInInvoiceSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        base_qs = StockInInvoice.objects.prefetch_related(
+            "items__variant__product"
+        ).select_related("seller", "seller__user", "accepted_by")
+
+        if is_warehouse_user(self.request.user):
+            status_param = self.request.query_params.get("status")
+            if status_param:
+                return base_qs.filter(status=status_param.upper())
+            return base_qs
+
         profile = resolve_store_profile(self.request)
         if profile is None:
             return StockInInvoice.objects.none()
-        return (
-            StockInInvoice.objects.filter(seller=profile)
-            .prefetch_related("items__variant__product")
-            .select_related("seller")
-        )
+        return base_qs.filter(seller=profile)
 
     def perform_create(self, serializer):
         store_profile = resolve_store_profile(
@@ -45,23 +65,86 @@ class StockInInvoiceViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["post"],
         url_path="accept",
+        permission_classes=[permissions.IsAuthenticated, IsWarehouseManager],
         serializer_class=StockInInvoiceAcceptSerializer,
     )
     def accept(self, request, pk=None):
         invoice = self.get_object()
         req_serializer = StockInInvoiceAcceptSerializer(data=request.data)
         req_serializer.is_valid(raise_exception=True)
-        notes = req_serializer.validated_data.get("notes")
+        validated = req_serializer.validated_data
+
+        notes = validated.get("notes")
         if notes:
             invoice.notes = notes
             invoice.save(update_fields=["notes", "updated_at"])
+
+        items_accepted: dict[int, int] = {}
+        variant_accepted: dict[int, int] = {}
+
+        for raw_id, qty in (validated.get("accepted_quantities") or {}).items():
+            try:
+                items_accepted[int(raw_id)] = int(qty)
+            except (TypeError, ValueError):
+                continue
+
+        for entry in validated.get("items") or []:
+            qty = int(entry["accepted_quantity"])
+            item_id = entry.get("id") or entry.get("item_id")
+            variant_id = entry.get("variant")
+            if item_id is not None:
+                items_accepted[int(item_id)] = qty
+            elif variant_id is not None:
+                variant_accepted[int(variant_id)] = qty
+
+        default_accepted_quantity = validated.get("accepted_quantity")
+
         try:
-            invoice.accept_invoice(user=request.user)
+            invoice.accept_invoice(
+                user=request.user,
+                items_accepted=items_accepted,
+                variant_accepted=variant_accepted,
+                default_accepted_quantity=default_accepted_quantity,
+            )
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
         invoice.refresh_from_db()
         return Response(
-            StockInInvoiceSerializer(invoice, context=self.get_serializer_context()).data,
+            StockInInvoiceSerializer(
+                invoice, context=self.get_serializer_context()
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        request=StockInInvoiceRejectSerializer,
+        responses={200: StockInInvoiceSerializer},
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="reject",
+        permission_classes=[permissions.IsAuthenticated, IsWarehouseManager],
+        serializer_class=StockInInvoiceRejectSerializer,
+    )
+    def reject(self, request, pk=None):
+        invoice = self.get_object()
+        req_serializer = StockInInvoiceRejectSerializer(data=request.data)
+        req_serializer.is_valid(raise_exception=True)
+        validated = req_serializer.validated_data
+        notes = (validated.get("notes") or validated.get("reason") or "").strip()
+
+        try:
+            invoice.reject_invoice(user=request.user, notes=notes or None)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        invoice.refresh_from_db()
+        return Response(
+            StockInInvoiceSerializer(
+                invoice, context=self.get_serializer_context()
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -73,12 +156,15 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        base_qs = StockMovement.objects.select_related(
+            "variant__product__seller", "invoice", "performed_by"
+        )
+        if is_warehouse_user(self.request.user):
+            return base_qs
         profile = resolve_store_profile(self.request)
         if profile is None:
             return StockMovement.objects.none()
-        return StockMovement.objects.filter(
-            variant__product__seller=profile
-        ).select_related("variant__product", "invoice")
+        return base_qs.filter(variant__product__seller=profile)
 
 
 class DeficitForecastViewSet(viewsets.ModelViewSet):
@@ -88,12 +174,15 @@ class DeficitForecastViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        base_qs = DeficitForecast.objects.select_related(
+            "variant__product__seller"
+        )
+        if is_warehouse_user(self.request.user):
+            return base_qs
         profile = resolve_store_profile(self.request)
         if profile is None:
             return DeficitForecast.objects.none()
-        return DeficitForecast.objects.filter(
-            variant__product__seller=profile
-        ).select_related("variant__product")
+        return base_qs.filter(variant__product__seller=profile)
 
     @extend_schema(
         request=DeficitForecastRecalculateSerializer,
