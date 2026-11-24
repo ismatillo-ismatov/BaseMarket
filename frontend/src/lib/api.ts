@@ -24,6 +24,13 @@ function resolveApiBaseUrl(): string {
       normalized.includes("://127.0.0.1:")
     ) {
       normalized = normalized.replace("://127.0.0.1:", "://localhost:");
+    } else if (
+      browserHost &&
+      browserHost !== "localhost" &&
+      browserHost !== "127.0.0.1"
+    ) {
+      // When accessed from a mobile phone via LAN IP or tunnel, use Vite's same-origin /api proxy
+      return "/api";
     }
   }
 
@@ -541,22 +548,35 @@ export const warehouseApi = {
   },
 };
 
+export interface CreatePayoutRequestPayloadDTO {
+  amount: number | string;
+  destination_card_or_iban: string;
+  recipient_name: string;
+}
+
 export const financeApi = {
   getBalance: async () => {
     const { data } = await apiClient.get<SellerBalanceDTO>("/finance/balance/");
     return data;
   },
   listTransactions: async () => {
-    const { data } = await apiClient.get<{ results: BalanceTransactionDTO[] }>(
-      "/finance/transactions/"
-    );
-    return data.results ?? [];
+    const { data } = await apiClient.get<
+      { results?: BalanceTransactionDTO[] } | BalanceTransactionDTO[]
+    >("/finance/transactions/");
+    return unwrapPaginatedResults(data);
   },
   listPayouts: async () => {
-    const { data } = await apiClient.get<{ results: PayoutRequestDTO[] }>(
-      "/finance/payouts/"
+    const { data } = await apiClient.get<
+      { results?: PayoutRequestDTO[] } | PayoutRequestDTO[]
+    >("/finance/payouts/");
+    return unwrapPaginatedResults(data);
+  },
+  createPayout: async (payload: CreatePayoutRequestPayloadDTO) => {
+    const { data } = await apiClient.post<PayoutRequestDTO>(
+      "/finance/payouts/",
+      payload
     );
-    return data.results ?? [];
+    return data;
   },
 };
 

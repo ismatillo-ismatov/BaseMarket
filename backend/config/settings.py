@@ -34,7 +34,7 @@ DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = _get_env_list("ALLOWED_HOSTS")
 if DEBUG:
-    for _host in ("localhost", "127.0.0.1", "0.0.0.0", "base_market", "backend"):
+    for _host in ("*", "localhost", "127.0.0.1", "0.0.0.0", "base_market", "backend"):
         if _host not in ALLOWED_HOSTS:
             ALLOWED_HOSTS.append(_host)
 
@@ -168,8 +168,21 @@ for _origin in (
 ):
     if _origin not in CORS_ALLOWED_ORIGINS:
         CORS_ALLOWED_ORIGINS.append(_origin)
+if DEBUG:
+    CORS_ALLOWED_ORIGIN_REGEXES = [
+        r"^https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$",
+        r"^https://[a-zA-Z0-9.-]+\.(lhr\.life|localhost\.run|trycloudflare\.com|pinggy\.link|free\.pinggy\.link)$",
+    ]
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS.extend([
+        "https://*.lhr.life",
+        "https://*.localhost.run",
+        "https://*.trycloudflare.com",
+        "https://*.pinggy.link",
+        "https://*.free.pinggy.link",
+    ])
 
 # Django REST Framework & SimpleJWT (HttpOnly Cookie + Bearer Header)
 REST_FRAMEWORK = {

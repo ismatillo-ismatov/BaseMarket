@@ -201,6 +201,7 @@ export const App: React.FC = () => {
               products={products}
               deficits={deficits}
               transactions={transactions}
+              onNavigate={(section) => setActiveSection(section)}
               isLoading={
                 balanceLoading ||
                 productsLoading ||
@@ -247,8 +248,10 @@ export const App: React.FC = () => {
           {activeSection === "lider-sync" && (
             <LiderSyncSection
               syncStatus={syncStatus}
+              user={currentUser}
               isLoading={syncLoading}
               onRefreshStatus={() => void refetchSyncStatus()}
+              onLogout={() => void handleLogout()}
             />
           )}
         </>

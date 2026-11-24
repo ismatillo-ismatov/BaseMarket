@@ -9,10 +9,10 @@ interface ThemeContextValue {
 }
 
 // In-memory theme state (strictly no localStorage / sessionStorage per GEMINI.md)
-let inMemoryTheme: ThemeMode = "light";
+let inMemoryTheme: ThemeMode = "dark";
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: "light",
+  theme: "dark",
   toggleTheme: () => {},
   setTheme: () => {},
 });
