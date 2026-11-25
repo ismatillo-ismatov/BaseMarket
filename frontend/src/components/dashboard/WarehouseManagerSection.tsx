@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  Package,
   PackageCheck,
+  RefreshCw,
   Store,
   X,
   XCircle,
@@ -32,6 +34,7 @@ import {
 import {
   extractApiErrorMessage,
   warehouseApi,
+  type ProductDTO,
   type StockInInvoiceDTO,
   type StockMovementDTO,
 } from "@/lib/api";
@@ -44,6 +47,7 @@ export type WarehouseManagerTabKey =
 interface WarehouseManagerSectionProps {
   invoices: StockInInvoiceDTO[];
   movements: StockMovementDTO[];
+  products?: ProductDTO[];
   activeTab: WarehouseManagerTabKey;
   onSelectTab?: (tab: WarehouseManagerTabKey) => void;
   isLoading?: boolean;
@@ -55,6 +59,7 @@ export const WarehouseManagerSection: React.FC<
 > = ({
   invoices,
   movements,
+  products = [],
   activeTab,
   onSelectTab,
   isLoading = false,
@@ -73,6 +78,7 @@ export const WarehouseManagerSection: React.FC<
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const pendingInvoices = useMemo(
     () =>
@@ -118,6 +124,20 @@ export const WarehouseManagerSection: React.FC<
       return next;
     });
   }, [pendingInvoices]);
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+        queryClient.invalidateQueries({ queryKey: ["movements"] }),
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+      ]);
+      onRefetch?.();
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 400);
+    }
+  };
 
   const handleQtyChange = (
     invoiceId: number,
@@ -195,6 +215,7 @@ export const WarehouseManagerSection: React.FC<
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["invoices"] }),
         queryClient.invalidateQueries({ queryKey: ["movements"] }),
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
       ]);
       onRefetch?.();
       setSuccessMessage(
@@ -254,27 +275,44 @@ export const WarehouseManagerSection: React.FC<
   const isBusy = acceptMutation.isPending || rejectMutation.isPending;
 
   const renderPendingSection = () => (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="h-5 w-5 text-amber-600" />
-          Kutilayotgan nakladnoylar ({pendingInvoices.length})
-        </CardTitle>
-        <CardDescription>
-          Sotuvchilar tomonidan omborga yuborilgan yuk xatlarini tekshiring,
-          haqiqiy qabul qilingan sonni (accepted_quantity) kiriting va
-          tasdiqlang yoki rad eting
-        </CardDescription>
+    <Card className="border-slate-200 dark:border-neutral-800 dark:bg-neutral-900/90">
+      <CardHeader className="p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+              <ClipboardList className="h-5 w-5 text-amber-500" />
+              Kutilayotgan nakladnoylar ({pendingInvoices.length})
+            </CardTitle>
+            <CardDescription className="mt-1 text-xs">
+              Sotuvchilar tomonidan omborga yuborilgan yuk xatlarini tekshiring,
+              haqiqiy qabul qilingan sonni (accepted_quantity) kiriting va
+              tasdiqlang yoki rad eting
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleManualRefresh()}
+            disabled={isRefreshing}
+            className="gap-1.5"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+            <span>Yangilash</span>
+          </Button>
+        </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {isLoading ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-neutral-400">
             Yuklanmoqda...
           </p>
         ) : pendingInvoices.length === 0 ? (
           <EmptyState
             title="Kutilayotgan nakladnoylar yo'q"
-            description="Hozirda tasdiqlash kutilayotgan kirim nakladnoylar mavjud emas."
+            description="Hozirda tasdiqlash kutilayotgan kirim nakladnoylar mavjud emas. Sotuvchi 'Omborga jo'natish / Yangi kirim' orqali yuborganda shu yerda avtomatik chiqadi."
           />
         ) : (
           <div className="space-y-5">
@@ -288,18 +326,18 @@ export const WarehouseManagerSection: React.FC<
               return (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 shadow-sm"
+                  className="rounded-2xl border border-amber-500/30 bg-slate-50/80 p-4 shadow-sm dark:border-amber-500/30 dark:bg-neutral-950/80"
                 >
                   {/* Invoice header info */}
-                  <div className="mb-4 flex flex-col gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mb-4 flex flex-col gap-3 border-b border-slate-200 pb-3 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-mono text-sm font-bold text-slate-900">
+                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
                           {inv.invoice_number}
                         </span>
                         <Badge variant="warning">{inv.status}</Badge>
                         {inv.seller_store_name && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-blue-200/60">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
                             <Store className="h-3 w-3" />
                             {inv.seller_store_name}
                             {inv.seller_username
@@ -308,22 +346,22 @@ export const WarehouseManagerSection: React.FC<
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-neutral-400">
                         Ombor:{" "}
-                        <span className="font-medium text-slate-700">
+                        <span className="font-medium text-slate-800 dark:text-neutral-200">
                           {inv.warehouse_location}
                         </span>{" "}
                         · Kutilgan sana:{" "}
-                        <span className="font-medium text-slate-700">
+                        <span className="font-medium text-slate-800 dark:text-neutral-200">
                           {inv.expected_delivery_date || "-"}
                         </span>{" "}
                         · Jami e&apos;lon qilingan:{" "}
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-900 dark:text-white">
                           {inv.items.length} SKU ({totalDeclared} dona)
                         </span>
                       </p>
                       {inv.notes && (
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-slate-600 dark:text-neutral-300">
                           Sotuvchi izohi: &ldquo;{inv.notes}&rdquo;
                         </p>
                       )}
@@ -331,7 +369,7 @@ export const WarehouseManagerSection: React.FC<
                   </div>
 
                   {/* Invoice SKU items table with accepted_quantity input */}
-                  <div className="mb-4 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                  <div className="mb-4 overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -353,13 +391,13 @@ export const WarehouseManagerSection: React.FC<
                               : String(item.declared_quantity);
                           return (
                             <TableRow key={item.id}>
-                              <TableCell className="font-mono text-xs font-semibold text-slate-900">
+                              <TableCell className="font-mono text-xs font-bold text-slate-900 dark:text-white">
                                 {item.sku_code}
                               </TableCell>
-                              <TableCell className="text-sm text-slate-700">
+                              <TableCell className="text-sm font-medium text-slate-800 dark:text-neutral-200">
                                 {item.product_title}
                               </TableCell>
-                              <TableCell className="font-semibold text-slate-800">
+                              <TableCell className="font-bold text-slate-900 dark:text-white">
                                 {item.declared_quantity} dona
                               </TableCell>
                               <TableCell>
@@ -377,9 +415,9 @@ export const WarehouseManagerSection: React.FC<
                                         e.target.value
                                       )
                                     }
-                                    className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                    className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
                                   />
-                                  <span className="text-xs text-slate-500">
+                                  <span className="text-xs text-slate-500 dark:text-neutral-400">
                                     dona
                                   </span>
                                 </div>
@@ -400,7 +438,7 @@ export const WarehouseManagerSection: React.FC<
                         handleNoteChange(inv.id, e.target.value)
                       }
                       placeholder="Omborchi izohi yoki rad etish sababi (ixtiyoriy)..."
-                      className="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                      className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
                     />
                     <div className="flex items-center gap-2.5">
                       <Button
@@ -409,7 +447,7 @@ export const WarehouseManagerSection: React.FC<
                         size="sm"
                         disabled={isBusy}
                         onClick={() => handleRejectClick(inv)}
-                        className="border-rose-300 bg-white text-rose-700 hover:bg-rose-50"
+                        className="border-rose-500/40 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 dark:text-rose-400"
                       >
                         <XCircle className="h-4 w-4" />
                         Rad etish
@@ -435,21 +473,119 @@ export const WarehouseManagerSection: React.FC<
     </Card>
   );
 
+  const renderSellerProductsSection = () => (
+    <Card className="border-slate-200 dark:border-neutral-800 dark:bg-neutral-900/90">
+      <CardHeader className="p-4 sm:p-6">
+        <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+          <Package className="h-5 w-5 text-orange-500" />
+          Sotuvchilar mahsulotlari va SKU qoldiqlari ({products.length})
+        </CardTitle>
+        <CardDescription className="text-xs">
+          Sotuvchilar bazaga qo&apos;shgan barcha mahsulotlar, ularning SKU
+          kodlari va joriy ombor qoldig&apos;i
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
+        {isLoading ? (
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-neutral-400">
+            Yuklanmoqda...
+          </p>
+        ) : products.length === 0 ? (
+          <EmptyState
+            title="Mahsulotlar topilmadi"
+            description="Sotuvchilar tomonidan hali mahsulot qo'shilmagan."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mahsulot / MXIK</TableHead>
+                  <TableHead>Sotuvchi / Do&apos;kon</TableHead>
+                  <TableHead>SKU Variantlar</TableHead>
+                  <TableHead>Ombordagi qoldiq</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {products.map((prod) => {
+                  const totalStock = prod.variants.reduce(
+                    (sum, v) => sum + (Number(v.in_stock) || 0),
+                    0
+                  );
+                  return (
+                    <TableRow key={prod.id}>
+                      <TableCell>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {prod.title}
+                        </div>
+                        <div className="font-mono text-xs text-slate-500 dark:text-neutral-400">
+                          MXIK: {prod.mxik_code}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/15 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                          <Store className="h-3 w-3" />
+                          {prod.seller_store_name || "Do'kon"}
+                          {prod.seller_username
+                            ? ` (@${prod.seller_username})`
+                            : ""}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1.5">
+                          {prod.variants.map((v) => (
+                            <span
+                              key={v.id}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-800 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-200"
+                            >
+                              {v.sku_code}
+                              {(v.color || v.size) && (
+                                <span className="text-slate-500 dark:text-neutral-400">
+                                  ({v.color || "-"} / {v.size || "-"})
+                                </span>
+                              )}
+                              <strong className="ml-1 text-emerald-600 dark:text-emerald-400">
+                                {v.in_stock} dona
+                              </strong>
+                            </span>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {totalStock > 0 ? (
+                          <Badge variant="success">{totalStock} dona omborda</Badge>
+                        ) : (
+                          <Badge variant="warning">
+                            0 dona (Kirim kutilmoqda)
+                          </Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   const renderAcceptedSection = () => (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <PackageCheck className="h-5 w-5 text-emerald-600" />
+    <Card className="border-slate-200 dark:border-neutral-800 dark:bg-neutral-900/90">
+      <CardHeader className="p-4 sm:p-6">
+        <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+          <PackageCheck className="h-5 w-5 text-emerald-500" />
           Qabul qilinganlar ({acceptedInvoices.length})
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-xs">
           Omborchi tomonidan ko&apos;rib chiqilgan (qabul qilingan yoki rad
           etilgan) nakladnoylar ro&apos;yxati
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {isLoading ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-neutral-400">
             Yuklanmoqda...
           </p>
         ) : processedInvoices.length === 0 ? (
@@ -481,27 +617,27 @@ export const WarehouseManagerSection: React.FC<
                 );
                 return (
                   <TableRow key={inv.id}>
-                    <TableCell className="font-mono text-xs font-semibold">
+                    <TableCell className="font-mono text-xs font-bold text-slate-900 dark:text-white">
                       {inv.invoice_number}
                     </TableCell>
                     <TableCell>
-                      <div className="font-medium text-slate-900">
+                      <div className="font-semibold text-slate-900 dark:text-white">
                         {inv.seller_store_name || "-"}
                       </div>
                       {inv.seller_username && (
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-500 dark:text-neutral-400">
                           @{inv.seller_username}
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="text-xs text-slate-700">
+                    <TableCell className="text-xs text-slate-700 dark:text-neutral-300">
                       {inv.warehouse_location}
                     </TableCell>
                     <TableCell>
-                      <div className="text-xs font-semibold text-slate-900">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
                         {totalAccepted} / {totalDeclared} dona
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-500">
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-neutral-400">
                         {inv.items
                           .map(
                             (i) =>
@@ -510,7 +646,7 @@ export const WarehouseManagerSection: React.FC<
                           .join(", ")}
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-600">
+                    <TableCell className="text-xs text-slate-600 dark:text-neutral-400">
                       {inv.accepted_by_username
                         ? `@${inv.accepted_by_username}`
                         : "-"}
@@ -540,20 +676,20 @@ export const WarehouseManagerSection: React.FC<
   );
 
   const renderMovementsSection = () => (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ArrowLeftRight className="h-5 w-5 text-blue-600" />
+    <Card className="border-slate-200 dark:border-neutral-800 dark:bg-neutral-900/90">
+      <CardHeader className="p-4 sm:p-6">
+        <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+          <ArrowLeftRight className="h-5 w-5 text-blue-500" />
           Ombor harakatlari tarixi ({movements.length})
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-xs">
           Ombordagi barcha SKU qoldiqlari o&apos;zgarishi (StockMovement audit
           jurnali)
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {isLoading ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-neutral-400">
             Yuklanmoqda...
           </p>
         ) : movements.length === 0 ? (
@@ -577,33 +713,33 @@ export const WarehouseManagerSection: React.FC<
               {movements.map((mov) => (
                 <TableRow key={mov.id}>
                   <TableCell>
-                    <div className="font-medium text-slate-900">
+                    <div className="font-semibold text-slate-900 dark:text-white">
                       {mov.product_title}
                     </div>
-                    <div className="font-mono text-xs text-slate-500">
+                    <div className="font-mono text-xs text-slate-500 dark:text-neutral-400">
                       {mov.sku_code}
                     </div>
                   </TableCell>
-                  <TableCell className="text-xs text-slate-700">
+                  <TableCell className="text-xs text-slate-700 dark:text-neutral-300">
                     {mov.seller_store_name || "-"}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">
+                  <TableCell className="font-mono text-xs text-slate-700 dark:text-neutral-300">
                     {mov.movement_type}
                   </TableCell>
                   <TableCell
-                    className={`font-semibold ${
+                    className={`font-bold ${
                       mov.quantity_change >= 0
-                        ? "text-emerald-700"
-                        : "text-rose-700"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
                     }`}
                   >
                     {mov.quantity_change >= 0 ? "+" : ""}
                     {mov.quantity_change} dona
                   </TableCell>
-                  <TableCell className="text-xs text-slate-600">
+                  <TableCell className="text-xs text-slate-600 dark:text-neutral-400">
                     {mov.stock_before} → {mov.stock_after}
                   </TableCell>
-                  <TableCell className="text-xs text-slate-500">
+                  <TableCell className="text-xs text-slate-500 dark:text-neutral-400">
                     {mov.reference_id || mov.notes || "-"}
                   </TableCell>
                 </TableRow>
@@ -622,21 +758,21 @@ export const WarehouseManagerSection: React.FC<
         <button
           type="button"
           onClick={() => onSelectTab?.("warehouse-pending")}
-          className={`flex items-center justify-between rounded-xl border p-4 text-left transition ${
+          className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${
             activeTab === "warehouse-pending"
-              ? "border-amber-300 bg-amber-50/70 ring-1 ring-amber-200"
-              : "border-slate-200 bg-white hover:bg-slate-50"
+              ? "border-amber-500/50 bg-amber-500/10 ring-1 ring-amber-500/30"
+              : "border-slate-200 bg-white hover:bg-slate-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
           }`}
         >
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
               Kutilayotgan nakladnoylar
             </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+            <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
               {pendingInvoices.length}
             </p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500">
             <ClipboardList className="h-5 w-5" />
           </div>
         </button>
@@ -644,21 +780,21 @@ export const WarehouseManagerSection: React.FC<
         <button
           type="button"
           onClick={() => onSelectTab?.("warehouse-accepted")}
-          className={`flex items-center justify-between rounded-xl border p-4 text-left transition ${
+          className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${
             activeTab === "warehouse-accepted"
-              ? "border-emerald-300 bg-emerald-50/70 ring-1 ring-emerald-200"
-              : "border-slate-200 bg-white hover:bg-slate-50"
+              ? "border-emerald-500/50 bg-emerald-500/10 ring-1 ring-emerald-500/30"
+              : "border-slate-200 bg-white hover:bg-slate-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
           }`}
         >
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
               Qabul qilinganlar
             </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+            <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
               {acceptedInvoices.length}
             </p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
             <ClipboardCheck className="h-5 w-5" />
           </div>
         </button>
@@ -666,36 +802,36 @@ export const WarehouseManagerSection: React.FC<
         <button
           type="button"
           onClick={() => onSelectTab?.("warehouse-movements")}
-          className={`flex items-center justify-between rounded-xl border p-4 text-left transition ${
+          className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${
             activeTab === "warehouse-movements"
-              ? "border-blue-300 bg-blue-50/70 ring-1 ring-blue-200"
-              : "border-slate-200 bg-white hover:bg-slate-50"
+              ? "border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30"
+              : "border-slate-200 bg-white hover:bg-slate-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
           }`}
         >
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
               Ombor harakatlari tarixi
             </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+            <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
               {movements.length}
             </p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/15 text-blue-500">
             <ArrowLeftRight className="h-5 w-5" />
           </div>
         </button>
       </div>
 
       {errorMessage && (
-        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
             <span>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-rose-700 hover:text-rose-900"
+            className="text-rose-600 hover:text-rose-800 dark:text-rose-400"
           >
             <X className="h-4 w-4" />
           </button>
@@ -703,15 +839,15 @@ export const WarehouseManagerSection: React.FC<
       )}
 
       {successMessage && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
             <span>{successMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setSuccessMessage(null)}
-            className="text-emerald-700 hover:text-emerald-900"
+            className="text-emerald-600 hover:text-emerald-800 dark:text-emerald-400"
           >
             <X className="h-4 w-4" />
           </button>
@@ -722,6 +858,7 @@ export const WarehouseManagerSection: React.FC<
       {activeTab === "warehouse-pending" && (
         <>
           {renderPendingSection()}
+          {renderSellerProductsSection()}
           {renderAcceptedSection()}
           {renderMovementsSection()}
         </>
@@ -731,6 +868,7 @@ export const WarehouseManagerSection: React.FC<
         <>
           {renderAcceptedSection()}
           {renderPendingSection()}
+          {renderSellerProductsSection()}
           {renderMovementsSection()}
         </>
       )}
@@ -739,6 +877,7 @@ export const WarehouseManagerSection: React.FC<
         <>
           {renderMovementsSection()}
           {renderPendingSection()}
+          {renderSellerProductsSection()}
           {renderAcceptedSection()}
         </>
       )}

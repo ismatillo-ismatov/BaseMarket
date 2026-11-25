@@ -59,6 +59,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    networks:
+      default:
+      market_net:
+        aliases:
+          - base-market
 
   celery:
     build:
@@ -80,6 +85,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    networks:
+      - default
+      - market_net
 
   frontend:
     build:
@@ -105,3 +113,8 @@ services:
 volumes:
   postgres_data:
   redis_data:
+
+networks:
+  default:
+  market_net:
+    external: true

@@ -147,6 +147,7 @@ class StockInInvoiceSerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
+    product = serializers.IntegerField(source="variant.product_id", read_only=True)
     sku_code = serializers.CharField(source="variant.sku_code", read_only=True)
     product_title = serializers.CharField(source="variant.product.title", read_only=True)
     seller_store_name = serializers.CharField(
@@ -160,6 +161,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
         model = StockMovement
         fields = [
             "id",
+            "product",
             "variant",
             "sku_code",
             "product_title",

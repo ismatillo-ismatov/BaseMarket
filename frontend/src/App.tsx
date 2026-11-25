@@ -65,7 +65,7 @@ export const App: React.FC = () => {
   } = useQuery({
     queryKey: ["products"],
     queryFn: catalogApi.listProducts,
-    enabled: isAuthenticated && !isWarehouseManager,
+    enabled: isAuthenticated,
     retry: false,
   });
 
@@ -185,12 +185,14 @@ export const App: React.FC = () => {
         <WarehouseManagerSection
           invoices={invoices}
           movements={movements}
+          products={products}
           activeTab={effectiveWarehouseTab}
           onSelectTab={(tab) => setActiveSection(tab)}
-          isLoading={invoicesLoading || movementsLoading}
+          isLoading={invoicesLoading || movementsLoading || productsLoading}
           onRefetch={() => {
             void refetchInvoices();
             void refetchMovements();
+            void refetchProducts();
           }}
         />
       ) : (

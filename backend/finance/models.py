@@ -67,6 +67,23 @@ class SellerBalance(models.Model):
             description=description or f"Delivered order payout released ({reference_order_id})",
         )
 
+    @transaction.atomic
+    def revert_transit_hold(self, amount: Decimal, reference_order_id: str, description: str = "") -> None:
+        bal = SellerBalance.objects.select_for_update().get(pk=self.pk)
+        revert_amount = min(bal.hold_balance, amount)
+        if revert_amount <= Decimal("0.00"):
+            return
+        bal.hold_balance -= revert_amount
+        bal.save(update_fields=["hold_balance", "updated_at"])
+        BalanceTransaction.objects.create(
+            balance=bal,
+            transaction_type=BalanceTransaction.TransactionType.ORDER_CANCELLED_REVERT,
+            bucket=BalanceTransaction.Bucket.HOLD,
+            amount=-revert_amount,
+            reference_order_id=reference_order_id,
+            description=description or f"In-transit hold reverted for order {reference_order_id}",
+        )
+
     def __str__(self) -> str:
         return f"{self.seller.store_name} (Available: {self.available_balance} UZS, Hold: {self.hold_balance} UZS)"
 

@@ -23,6 +23,7 @@ class ProductAdmin(admin.ModelAdmin):
         "mxik_code",
         "base_seller_price",
         "platform_commission_rate",
+        "affiliate_fee",
         "offer_price",
         "net_seller_payout",
         "final_customer_price",

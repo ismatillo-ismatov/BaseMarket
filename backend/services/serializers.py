@@ -1,4 +1,7 @@
+from drf_spectacular.utils import OpenApiExample, extend_schema_serializer
 from rest_framework import serializers
+
+from .models import LiderWebhookOrder
 
 
 class LiderSyncStatusResponseSerializer(serializers.Serializer):
@@ -54,17 +57,52 @@ class PushLiderStockResponseSerializer(serializers.Serializer):
     remote = serializers.DictField()
 
 
+@extend_schema_serializer(
+    examples=[
+        OpenApiExample(
+            "Lider CRM Order Webhook Payload",
+            value={
+                "order_id": "LIDER-1024",
+                "sku": "BM-SKU-001",
+                "quantity": 1,
+                "status": "CONFIRMED",
+            },
+            request_only=True,
+        )
+    ]
+)
 class LiderWebhookRequestSerializer(serializers.Serializer):
-    event = serializers.CharField(
-        help_text="Webhook hodisa turi (masalan: order.status_changed, stock.adjusted)"
+    order_id = serializers.CharField(
+        max_length=128,
+        help_text="Lider CRM buyurtma identifikatori (masalan: LIDER-1024)",
     )
-    data = serializers.DictField(
-        required=False,
-        default=dict,
-        help_text="Hodisa tafsilotlari (JSON obyekt)",
+    sku = serializers.CharField(
+        max_length=64,
+        help_text="BaseMarket SKU kodi (masalan: BM-SKU-001)",
     )
+    quantity = serializers.IntegerField(
+        min_value=1,
+        help_text="Buyurtmadagi mahsulot miqdori (kamida 1)",
+    )
+    status = serializers.ChoiceField(
+        choices=LiderWebhookOrder.Status.choices,
+        help_text="Buyurtma holati: CONFIRMED, IN_TRANSIT, DELIVERED, RETURNED, CANCELLED",
+    )
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and isinstance(data.get("status"), str):
+            data = {**data, "status": data["status"].strip().upper()}
+        return super().to_internal_value(data)
 
 
 class LiderWebhookResponseSerializer(serializers.Serializer):
-    received = serializers.BooleanField()
-    event = serializers.CharField()
+    detail = serializers.CharField()
+    order_id = serializers.CharField()
+    sku = serializers.CharField()
+    quantity = serializers.IntegerField()
+    status = serializers.CharField()
+    in_stock = serializers.IntegerField()
+    reserved = serializers.IntegerField()
+    in_transit = serializers.IntegerField()
+    hold_balance = serializers.CharField()
+    available_balance = serializers.CharField()

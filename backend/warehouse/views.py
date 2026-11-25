@@ -160,11 +160,25 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
             "variant__product__seller", "invoice", "performed_by"
         )
         if is_warehouse_user(self.request.user):
-            return base_qs
-        profile = resolve_store_profile(self.request)
-        if profile is None:
-            return StockMovement.objects.none()
-        return base_qs.filter(variant__product__seller=profile)
+            qs = base_qs
+        else:
+            profile = resolve_store_profile(self.request)
+            if profile is None:
+                return StockMovement.objects.none()
+            qs = base_qs.filter(variant__product__seller=profile)
+
+        product_id = (
+            self.request.query_params.get("product")
+            or self.request.query_params.get("product_id")
+        )
+        if product_id and str(product_id).isdigit():
+            qs = qs.filter(variant__product_id=int(product_id))
+
+        variant_id = self.request.query_params.get("variant")
+        if variant_id and str(variant_id).isdigit():
+            qs = qs.filter(variant_id=int(variant_id))
+
+        return qs
 
 
 class DeficitForecastViewSet(viewsets.ModelViewSet):

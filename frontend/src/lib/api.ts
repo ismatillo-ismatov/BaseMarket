@@ -42,9 +42,14 @@ export const APP_NAME = import.meta.env.VITE_APP_NAME || "BaseMarket";
 
 // Pure in-memory token storage (strictly no localStorage / sessionStorage per GEMINI.md)
 let inMemoryAccessToken: string | null = null;
+let inMemoryRefreshToken: string | null = null;
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
+}
+
+export function setRefreshToken(token: string | null): void {
+  inMemoryRefreshToken = token;
 }
 
 export function getAccessToken(): string | null {
@@ -90,17 +95,24 @@ apiClient.interceptors.response.use(
     ) {
       originalRequest._retry = true;
       try {
-        const { data } = await apiClient.post<{ access: string }>(
+        const { data } = await apiClient.post<{
+          access: string;
+          refresh?: string;
+        }>(
           "/accounts/token/refresh/",
-          {}
+          inMemoryRefreshToken ? { refresh: inMemoryRefreshToken } : {}
         );
         if (data?.access) {
           setAccessToken(data.access);
+          if (data.refresh) {
+            setRefreshToken(data.refresh);
+          }
           originalRequest.headers.Authorization = `Bearer ${data.access}`;
           return apiClient(originalRequest);
         }
       } catch {
         setAccessToken(null);
+        setRefreshToken(null);
       }
     }
     return Promise.reject(error);
@@ -150,6 +162,7 @@ export function isWarehouseManagerUser(user?: UserProfileDTO | null): boolean {
 
 export interface AuthResponseDTO {
   access: string;
+  refresh?: string;
   user: UserProfileDTO;
 }
 
@@ -192,21 +205,34 @@ export interface ProductVariantDTO {
 
 export interface ProductDTO {
   id: number;
+  seller?: number;
+  seller_store_name?: string;
+  seller_username?: string;
   title: string;
   description?: string;
   category?: number | null;
   category_name?: string;
+  category_commission_rate?: string | null;
   mxik_code: string;
   external_lider_id: string | null;
   base_seller_price: string;
+  base_price?: string;
   cost_price?: string;
   platform_commission_rate: string;
+  platform_commission_amount?: string;
   offer_price: string;
+  affiliate_fee?: string;
+  targetolog_bonus?: string;
   net_seller_payout: string;
+  net_seller_percentage?: string;
+  direct_customer_price?: string;
   final_customer_price: string;
   sync_status: "PENDING" | "SYNCED" | "FAILED";
   last_synced_at: string | null;
+  is_active?: boolean;
   variants: ProductVariantDTO[];
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface CreateProductVariantInputDTO {
@@ -220,11 +246,27 @@ export interface CreateProductPayloadDTO {
   title: string;
   mxik_code: string;
   category?: number | null;
-  cost_price: number | string;
+  cost_price?: number | string;
   base_seller_price?: number | string;
-  offer_price: number | string;
+  base_price?: number | string;
+  offer_price?: number | string;
+  affiliate_fee?: number | string;
+  targetolog_bonus?: number | string;
   description?: string;
   variants: CreateProductVariantInputDTO[];
+}
+
+export interface UpdateProductPayloadDTO {
+  title?: string;
+  description?: string;
+  category?: number | null;
+  base_seller_price?: number | string;
+  base_price?: number | string;
+  cost_price?: number | string;
+  affiliate_fee?: number | string;
+  targetolog_bonus?: number | string;
+  offer_price?: number | string;
+  is_active?: boolean;
 }
 
 export interface CreateStockInInvoiceItemInputDTO {
@@ -243,10 +285,15 @@ export interface CreateStockInInvoicePayloadDTO {
 
 export interface PriceBreakdownDTO {
   base_seller_price: string;
+  base_price?: string;
   platform_commission_rate: string;
   platform_commission_amount: string;
   net_seller_payout: string;
+  net_seller_percentage?: string;
   offer_price: string;
+  affiliate_fee?: string;
+  targetolog_bonus?: string;
+  direct_customer_price?: string;
   final_customer_price: string;
 }
 
@@ -372,6 +419,7 @@ export const authApi = {
       payload
     );
     setAccessToken(data.access);
+    setRefreshToken(data.refresh ?? null);
     return data;
   },
   register: async (payload: SellerRegisterPayloadDTO) => {
@@ -380,6 +428,7 @@ export const authApi = {
       payload
     );
     setAccessToken(data.access);
+    setRefreshToken(data.refresh ?? null);
     return data;
   },
   logout: async () => {
@@ -387,6 +436,7 @@ export const authApi = {
       await apiClient.post("/accounts/logout/", {});
     } finally {
       setAccessToken(null);
+      setRefreshToken(null);
     }
   },
   getMe: async () => {
@@ -438,12 +488,20 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
 export const catalogApi = {
   calculatePrice: async (payload: {
     base_seller_price: number;
-    offer_price: number;
+    offer_price?: number;
+    affiliate_fee?: number;
+    category?: number | null;
     platform_commission_rate?: number | null;
   }) => {
+    const fee = payload.affiliate_fee ?? payload.offer_price ?? 0;
     const { data } = await apiClient.post<PriceBreakdownDTO>(
       "/catalog/calculate-price/",
-      payload
+      {
+        ...payload,
+        base_price: payload.base_seller_price,
+        offer_price: fee,
+        affiliate_fee: fee,
+      }
     );
     return data;
   },
@@ -459,12 +517,33 @@ export const catalogApi = {
     );
     return unwrapPaginatedResults(data);
   },
+  getProduct: async (productId: number) => {
+    const { data } = await apiClient.get<ProductDTO>(
+      `/catalog/products/${productId}/`
+    );
+    return data;
+  },
   createProduct: async (payload: CreateProductPayloadDTO) => {
+    const basePrice =
+      payload.base_seller_price ?? payload.base_price ?? payload.cost_price ?? 0;
+    const affiliateFee =
+      payload.affiliate_fee ?? payload.targetolog_bonus ?? payload.offer_price ?? 0;
     const { data } = await apiClient.post<ProductDTO>("/catalog/products/", {
       ...payload,
-      base_seller_price: payload.base_seller_price ?? payload.cost_price,
-      cost_price: payload.cost_price,
+      base_seller_price: basePrice,
+      base_price: basePrice,
+      cost_price: basePrice,
+      affiliate_fee: affiliateFee,
+      targetolog_bonus: affiliateFee,
+      offer_price: affiliateFee,
     });
+    return data;
+  },
+  updateProduct: async (productId: number, payload: UpdateProductPayloadDTO) => {
+    const { data } = await apiClient.patch<ProductDTO>(
+      `/catalog/products/${productId}/`,
+      payload
+    );
     return data;
   },
   listVariants: async () => {
@@ -538,6 +617,14 @@ export const warehouseApi = {
     const { data } = await apiClient.get<
       { results?: StockMovementDTO[] } | StockMovementDTO[]
     >("/warehouse/movements/");
+    return unwrapPaginatedResults(data);
+  },
+  listProductMovements: async (productId: number) => {
+    const { data } = await apiClient.get<
+      { results?: StockMovementDTO[] } | StockMovementDTO[]
+    >("/warehouse/movements/", {
+      params: { product: productId },
+    });
     return unwrapPaginatedResults(data);
   },
   listDeficits: async () => {

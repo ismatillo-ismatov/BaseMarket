@@ -288,3 +288,8 @@ class DeficitForecast(models.Model):
 
     def __str__(self) -> str:
         return f"{self.variant.sku_code} - {self.risk_level} ({self.days_until_stockout}d)"
+
+
+# Aliases for domain terminology compatibility (InboundInvoice / InboundInvoiceItem)
+InboundInvoice = StockInInvoice
+InboundInvoiceItem = StockInInvoiceItem

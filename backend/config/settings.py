@@ -33,10 +33,11 @@ if not SECRET_KEY:
 DEBUG = os.environ.get("DEBUG", "False").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = _get_env_list("ALLOWED_HOSTS")
-if DEBUG:
-    for _host in ("*", "localhost", "127.0.0.1", "0.0.0.0", "base_market", "backend"):
-        if _host not in ALLOWED_HOSTS:
-            ALLOWED_HOSTS.append(_host)
+for _host in ("localhost", "127.0.0.1", "0.0.0.0", "base-market", "base_market", "backend"):
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
+if DEBUG and "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("*")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -230,8 +231,8 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-# External Integration: Lider_crm Sync (strictly from env)
-LIDER_CRM_API_URL = os.environ.get("LIDER_CRM_API_URL", "").rstrip("/")
-LIDER_CRM_API_KEY = os.environ.get("LIDER_CRM_API_KEY", "")
-LIDER_CRM_WEBHOOK_SECRET = os.environ.get("LIDER_CRM_WEBHOOK_SECRET", "")
-LIDER_CRM_TIMEOUT_SECONDS = int(os.environ.get("LIDER_CRM_TIMEOUT_SECONDS", "15"))
+# External Integration: Lider_crm Sync (strictly from env via os.getenv)
+LIDER_CRM_API_URL = os.getenv("LIDER_CRM_API_URL", "").strip()
+LIDER_CRM_API_KEY = os.getenv("LIDER_CRM_API_KEY", "").strip()
+LIDER_CRM_WEBHOOK_SECRET = os.getenv("LIDER_CRM_WEBHOOK_SECRET", "").strip() or LIDER_CRM_API_KEY
+LIDER_CRM_TIMEOUT_SECONDS = int(os.getenv("LIDER_CRM_TIMEOUT_SECONDS", "5"))
